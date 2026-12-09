@@ -1,5 +1,5 @@
 {
-  "name": "MAT-04 - Nettoyage sessions expirées",
+  "name": "MAT-04 - Nettoyage sessions et tentatives",
   "nodes": [
     {
       "id": "a1000000-0000-4000-8000-000000000059",
@@ -85,6 +85,56 @@
         }
       },
       "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001216",
+      "name": "Login cleanup every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001217",
+      "name": "Delete old login attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        240,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "at_ms",
+              "condition": "lt",
+              "keyValue": "={{ Date.now() - 20 * 60000 }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
     }
   ],
   "connections": {
@@ -115,6 +165,17 @@
         [
           {
             "node": "Delete expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login cleanup every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Delete old login attempts",
             "type": "main",
             "index": 0
           }

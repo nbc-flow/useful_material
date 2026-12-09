@@ -567,23 +567,6 @@
       }
     },
     {
-      "id": "a1000000-0000-4000-8000-000000000023",
-      "name": "Acquire write lock",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        2400,
-        200
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "WITH claimed AS (INSERT INTO useful_material_lock (lock_name,owner) VALUES ('write',$1) ON CONFLICT (lock_name) DO NOTHING RETURNING owner) SELECT EXISTS(SELECT 1 FROM claimed) AS acquired",
-        "options": {
-          "queryReplacement": "={{ String($execution.id) }}"
-        }
-      }
-    },
-    {
       "id": "a1000000-0000-4000-8000-000000000024",
       "name": "Lock acquired?",
       "type": "n8n-nodes-base.if",
@@ -944,23 +927,6 @@
       }
     },
     {
-      "id": "a1000000-0000-4000-8000-000000000039",
-      "name": "Release write lock",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        5480,
-        100
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "WITH released AS (DELETE FROM useful_material_lock WHERE lock_name='write' AND owner=$1 RETURNING owner) SELECT EXISTS(SELECT 1 FROM released) AS released",
-        "options": {
-          "queryReplacement": "={{ String($execution.id) }}"
-        }
-      }
-    },
-    {
       "id": "a1000000-0000-4000-8000-000000000040",
       "name": "Final write response",
       "type": "n8n-nodes-base.code",
@@ -1129,31 +1095,13 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "a1000000-0000-4000-8000-000000000902",
-      "name": "Login budget",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        680,
-        -600
-      ],
-      "parameters": {
-        "resource": "database",
-        "operation": "executeQuery",
-        "query": "WITH cleanup AS (\n DELETE FROM useful_material_login_budget WHERE expires_at < now()\n), g AS (\n INSERT INTO useful_material_login_budget (scope,bucket,attempts,expires_at)\n VALUES ('global',date_trunc('minute',now()),1,date_trunc('minute',now())+interval '2 minutes')\n ON CONFLICT (scope,bucket) DO UPDATE SET attempts=useful_material_login_budget.attempts+1\n WHERE useful_material_login_budget.attempts<30 RETURNING 1\n), u AS (\n INSERT INTO useful_material_login_budget (scope,bucket,attempts,expires_at)\n SELECT 'user:'||$1,to_timestamp(floor(extract(epoch from now())/600)*600),1,to_timestamp(floor(extract(epoch from now())/600)*600)+interval '20 minutes' FROM g\n ON CONFLICT (scope,bucket) DO UPDATE SET attempts=useful_material_login_budget.attempts+1\n WHERE useful_material_login_budget.attempts<5 RETURNING 1\n) SELECT EXISTS(SELECT 1 FROM u) AS allowed",
-        "options": {
-          "queryReplacement": "={{ $('Request guard').first().json.login_bucket }}"
-        }
-      }
-    },
-    {
       "id": "a1000000-0000-4000-8000-000000000904",
       "name": "Login allowed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        880,
-        -600
+        1200,
+        -620
       ],
       "parameters": {
         "conditions": {
@@ -1186,8 +1134,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1080,
-        -720
+        1400,
+        -740
       ],
       "parameters": {
         "jsCode": "return [{json:{status:429,body:{ok:false,error:'Trop de tentatives. Réessayez plus tard.'}}}];"
@@ -1273,6 +1221,315 @@
       "parameters": {
         "jsCode": "const r=$input.first().json;r.body.data.syncStatus='uncertain';return [{json:r}];"
       }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001201",
+      "name": "Read lock row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001202",
+      "name": "Validate lock row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2230,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nif(rows.length!==1||!Number.isSafeInteger(Number(rows[0].id))||Number(rows[0].id)<1||typeof rows[0].owner!=='string'||!rows[0].owner)throw Error('mat_control : exactement une ligne scope=write est requise');\nreturn [{json:{lockId:Number(rows[0].id)}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001203",
+      "name": "Acquire write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "FREE"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "={{ 'execution:' + String($execution.id) }}",
+            "acquired_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001204",
+      "name": "Verify acquired lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2500,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nconst owner='execution:'+String($execution.id);\nreturn [{json:{acquired:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner===owner}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001205",
+      "name": "Release write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5480,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "={{ 'execution:' + String($execution.id) }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "FREE",
+            "acquired_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001206",
+      "name": "Verify released lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5580,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nreturn [{json:{released:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner==='FREE'}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001207",
+      "name": "Record login attempt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "login_bucket": "={{ $('Request guard').first().json.login_bucket }}",
+            "at_ms": "={{ Date.now() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "login_bucket",
+              "displayName": "login_bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "at_ms",
+              "displayName": "at_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001208",
+      "name": "Read recent login attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        840,
+        -760
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "at_ms",
+              "condition": "gte",
+              "keyValue": "={{ Math.floor($('Record login attempt').first().json.at_ms / 600000) * 600000 }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001209",
+      "name": "Login budget",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.at_ms)&&typeof r.login_bucket==='string');\nconst attempt=$('Record login attempt').first().json, now=Number(attempt.at_ms);\nif(!Number.isSafeInteger(now)||!Number.isSafeInteger(Number(attempt.id))||!rows.some(r=>Number(r.id)===Number(attempt.id)))throw Error('Tentative de connexion non confirmée');\nconst minute=Math.floor(now/60000)*60000,window=Math.floor(now/600000)*600000;\nconst own=$('Request guard').first().json.login_bucket;\nconst allowed=rows.filter(r=>r.at_ms>=minute&&r.at_ms<minute+60000).length<=30&&rows.filter(r=>r.login_bucket===own&&r.at_ms>=window&&r.at_ms<window+600000).length<=5;\nreturn [{json:{allowed}}];"
+      }
     }
   ],
   "connections": {
@@ -1320,7 +1577,7 @@
       "main": [
         [
           {
-            "node": "Login budget",
+            "node": "Record login attempt",
             "type": "main",
             "index": 0
           }
@@ -1527,7 +1784,7 @@
         ],
         [
           {
-            "node": "Acquire write lock",
+            "node": "Read lock row",
             "type": "main",
             "index": 0
           }
@@ -1560,7 +1817,7 @@
       "main": [
         [
           {
-            "node": "Lock acquired?",
+            "node": "Verify acquired lock",
             "type": "main",
             "index": 0
           }
@@ -1757,7 +2014,7 @@
       "main": [
         [
           {
-            "node": "Final write response",
+            "node": "Verify released lock",
             "type": "main",
             "index": 0
           }
@@ -1896,6 +2153,72 @@
         [
           {
             "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lock row": {
+      "main": [
+        [
+          {
+            "node": "Validate lock row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lock row": {
+      "main": [
+        [
+          {
+            "node": "Acquire write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify acquired lock": {
+      "main": [
+        [
+          {
+            "node": "Lock acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify released lock": {
+      "main": [
+        [
+          {
+            "node": "Final write response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record login attempt": {
+      "main": [
+        [
+          {
+            "node": "Read recent login attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read recent login attempts": {
+      "main": [
+        [
+          {
+            "node": "Login budget",
             "type": "main",
             "index": 0
           }

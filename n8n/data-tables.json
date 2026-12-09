@@ -78,5 +78,35 @@
         "type": "string"
       }
     ]
+  },
+  {
+    "name": "mat_control",
+    "columns": [
+      {
+        "name": "scope",
+        "type": "string"
+      },
+      {
+        "name": "owner",
+        "type": "string"
+      },
+      {
+        "name": "acquired_at",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_login_attempts",
+    "columns": [
+      {
+        "name": "login_bucket",
+        "type": "string"
+      },
+      {
+        "name": "at_ms",
+        "type": "number"
+      }
+    ]
   }
 ]

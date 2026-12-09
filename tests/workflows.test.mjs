@@ -47,7 +47,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 
 test('binaire via Convert to File, tri explicite du journal et limitation login',()=>{
  for(const file of names.slice(0,3)){const w=load(file);const conv=w.nodes.find(n=>n.name==='Convert workbook to file');assert.equal(conv.parameters.operation,'toBinary');assert.equal(conv.parameters.sourceProperty,'base64');for(const n of w.nodes.filter(n=>n.type.endsWith('.dataTable')&&n.parameters.operation==='get'&&n.parameters.dataTableId.value.includes('JOURNAL')))assert.equal(n.parameters.orderByColumn,'id')}
- const api=load(names[0]);assert.match(api.nodes.find(n=>n.name==='Login budget').parameters.query,/ON CONFLICT/);assert(api.connections['Upload uncertain?'].main[0].some(e=>e.node==='Uncertain upload response'));
+ const api=load(names[0]);assert.match(api.nodes.find(n=>n.name==='Login budget').parameters.jsCode,/length<=5/);assert(api.connections['Upload uncertain?'].main[0].some(e=>e.node==='Uncertain upload response'));
 });
 test('classification prudente des uploads',async()=>{
  const api=load(names[0]),src=api.nodes.find(n=>n.name==='Sync result').parameters.jsCode;
@@ -92,4 +92,36 @@ test('session expirée ou révoquée : refus serveur',async()=>{
  const runMember=async r=>(await authorize({all:()=>[{json:r}]},()=>({first:()=>({json:{username:'test',auth_version:'version1'}})})))[0].json;
  const m={username:'test',member_id:'test',auth_version:'version1',role:'member',enabled:true};
  assert.equal((await runMember(m)).authorized,true);assert.equal((await runMember({...m,enabled:false})).status,401);assert.equal((await runMember({...m,auth_version:'version2'})).status,401);
+});
+
+test('verrou Data Table conditionnel : seul le propriétaire confirmé peut écrire',async()=>{
+ for(const file of [names[0],names[2]]){
+  const w=load(file),get=n=>w.nodes.find(x=>x.name===n);
+  assert(!w.nodes.some(n=>n.type.endsWith('.postgres')));
+  const ac=get('Acquire write lock'),re=get('Release write lock');
+  assert.equal(ac.parameters.operation,'update');assert.equal(re.parameters.operation,'update');
+  assert.deepEqual(ac.parameters.filters.conditions.map(c=>c.keyName),['id','scope','owner']);
+  assert.equal(ac.parameters.filters.conditions[2].keyValue,'FREE');
+  assert.equal(re.parameters.filters.conditions[2].keyValue,"={{ 'execution:' + String($execution.id) }}");
+  const val=new AsyncFunction('$input',get('Validate lock row').parameters.jsCode);
+  const own={id:1,scope:'write',owner:'FREE'};
+  assert.equal((await val({all:()=>[{json:own}]}))[0].json.lockId,1);
+  await assert.rejects(()=>val({all:()=>[{json:own},{json:{...own,id:2}}]}),/exactement une ligne/);
+  const run=async(name,rows)=>(await new AsyncFunction('$input','$','$execution',get(name).parameters.jsCode)({all:()=>rows.map(json=>({json}))},()=>({first:()=>({json:{lockId:1}})}),{id:'42'}))[0].json;
+  assert.equal((await run('Verify acquired lock',[{...own,owner:'execution:42'}])).acquired,true);
+  assert.equal((await run('Verify acquired lock',[{...own,owner:'execution:99'}])).acquired,false);
+  assert.equal((await run('Verify acquired lock',[])).acquired,false);
+  assert.equal((await run('Verify released lock',[own])).released,true);
+  assert.equal((await run('Verify released lock',[{...own,owner:'execution:99'}])).released,false);
+ }
+});
+test('budget login Data Tables : limites et confirmation de la tentative',async()=>{
+ const w=load(names[0]),get=n=>w.nodes.find(x=>x.name===n);
+ const fn=new AsyncFunction('$input','$',get('Login budget').parameters.jsCode),now=6000010;
+ const attempt={id:1,at_ms:now,login_bucket:'a'};
+ const run=async rows=>(await fn({all:()=>rows.map(json=>({json}))},name=>({first:()=>({json:name==='Record login attempt'?attempt:{login_bucket:'a'}})})))[0].json.allowed;
+ assert.equal(await run([attempt]),true);
+ assert.equal(await run(Array.from({length:6},(_,i)=>({...attempt,id:i+1}))),false);
+ assert.equal(await run(Array.from({length:31},(_,i)=>({...attempt,id:i+1,login_bucket:i===0?'a':'other'}))),false);
+ await assert.rejects(()=>run([]),/non confirmée/);
 });

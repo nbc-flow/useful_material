@@ -1,13 +1,11 @@
-# Useful Material — V1 (pré-recette)
+# Useful Material — V1
 
-Vue 3, TypeScript, Quasar, Vite. n8n Data Tables comme source de référence, PostgreSQL uniquement pour un verrou dédié et une limitation des connexions. Quatre workflows importables, quatre Data Tables. Le classeur XLSX ne nécessite pas de dépendance npm externe côté n8n. Aucun secret ni paramètre privé dans le dépôt public.
+Vue 3, TypeScript, Quasar, Vite et n8n Data Tables. Aucun serveur SQL ni credential PostgreSQL spécifique au projet. GitHub Pages publie uniquement le frontend statique ; les données et les comptes restent dans n8n. kDrive est une destination d'export facultative, pas un backend.
 
 ## Démarrage
 
-Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Renseigner VITE_API_URL via .env.local ou variable GitHub Actions (URL publique, jamais un token). Voir [guide de déploiement](docs/deployment.md). Les écritures et kDrive restent verrouillés par défaut. Ne pas fusionner pour production sans recette.
+Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Le pipeline Pages utilise l'URL publique https://n8n.altazur.fr/webhook/useful-material-v1 (variable VITE_API_URL facultative pour la remplacer). Voir [guide de déploiement](docs/deployment.md) et [revue de sécurité](docs/security-review.md).
 
 ## Fonctionnalités
 
-Identifiant/mot de passe individuel, sessions serveur 7 jours (jeton en mémoire uniquement), rôles membre/admin, création de références par tous et édition admin, stocks par emplacement et transferts, prêts/retours partiels, kits, historique, classeur six onglets et synchronisation kDrive après chaque événement accepté, reprise programmée. Catalogue vide, aucune photo. L'export est une copie de consultation, pas la source de données.
-
-[Rapport de revue du code et limites](docs/security-review.md).
+Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement), inventaire par lieu, transferts, prêts/retours, kits, historique et export XLSX à six onglets. Quatre workflows, six Data Tables. Catalogue vide. Les écritures et uploads kDrive sont désactivés dans les JSON jusqu'à recette réelle. Aucun token ni donnée privée dans GitHub.

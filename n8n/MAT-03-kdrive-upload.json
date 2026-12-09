@@ -13,23 +13,6 @@
       "parameters": {}
     },
     {
-      "id": "a1000000-0000-4000-8000-000000000046",
-      "name": "Acquire write lock",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        200,
-        0
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "WITH claimed AS (INSERT INTO useful_material_lock (lock_name,owner) VALUES ('write',$1) ON CONFLICT (lock_name) DO NOTHING RETURNING owner) SELECT EXISTS(SELECT 1 FROM claimed) AS acquired",
-        "options": {
-          "queryReplacement": "={{ String($execution.id) }}"
-        }
-      }
-    },
-    {
       "id": "a1000000-0000-4000-8000-000000000047",
       "name": "Lock acquired?",
       "type": "n8n-nodes-base.if",
@@ -263,23 +246,6 @@
       ],
       "parameters": {
         "jsCode": "return [{json:{ok:false,result:'skipped'}}];"
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000057",
-      "name": "Release write lock",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        3040,
-        40
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "WITH released AS (DELETE FROM useful_material_lock WHERE lock_name='write' AND owner=$1 RETURNING owner) SELECT EXISTS(SELECT 1 FROM released) AS released",
-        "options": {
-          "queryReplacement": "={{ String($execution.id) }}"
-        }
       }
     },
     {
@@ -578,6 +544,218 @@
       "parameters": {
         "jsCode": "throw Error('Upload non confirmé : verrou conservé ; vérifier kDrive avant reprise.');"
       }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001210",
+      "name": "Read lock row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001211",
+      "name": "Validate lock row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        30,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nif(rows.length!==1||!Number.isSafeInteger(Number(rows[0].id))||Number(rows[0].id)<1||typeof rows[0].owner!=='string'||!rows[0].owner)throw Error('mat_control : exactement une ligne scope=write est requise');\nreturn [{json:{lockId:Number(rows[0].id)}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001212",
+      "name": "Acquire write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "FREE"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "={{ 'execution:' + String($execution.id) }}",
+            "acquired_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001213",
+      "name": "Verify acquired lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        140
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nconst owner='execution:'+String($execution.id);\nreturn [{json:{acquired:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner===owner}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001214",
+      "name": "Release write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "={{ 'execution:' + String($execution.id) }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "FREE",
+            "acquired_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001215",
+      "name": "Verify released lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3140,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nreturn [{json:{released:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner==='FREE'}}];"
+      }
     }
   ],
   "connections": {
@@ -585,7 +763,7 @@
       "main": [
         [
           {
-            "node": "Acquire write lock",
+            "node": "Read lock row",
             "type": "main",
             "index": 0
           }
@@ -596,7 +774,7 @@
       "main": [
         [
           {
-            "node": "Lock acquired?",
+            "node": "Verify acquired lock",
             "type": "main",
             "index": 0
           }
@@ -720,7 +898,7 @@
       "main": [
         [
           {
-            "node": "Result",
+            "node": "Verify released lock",
             "type": "main",
             "index": 0
           }
@@ -731,7 +909,7 @@
       "main": [
         [
           {
-            "node": "Acquire write lock",
+            "node": "Read lock row",
             "type": "main",
             "index": 0
           }
@@ -841,6 +1019,50 @@
         [
           {
             "node": "Sync succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lock row": {
+      "main": [
+        [
+          {
+            "node": "Validate lock row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lock row": {
+      "main": [
+        [
+          {
+            "node": "Acquire write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify acquired lock": {
+      "main": [
+        [
+          {
+            "node": "Lock acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify released lock": {
+      "main": [
+        [
+          {
+            "node": "Result",
             "type": "main",
             "index": 0
           }
