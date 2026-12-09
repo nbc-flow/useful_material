@@ -1,0 +1,36 @@
+[
+  {
+    "name": "mat_members",
+    "columns": [
+      {
+        "name": "member_id",
+        "type": "string"
+      },
+      {
+        "name": "key_hash",
+        "type": "string"
+      },
+      {
+        "name": "role",
+        "type": "string"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean"
+      },
+      {
+        "name": "expires_at",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_journal",
+    "columns": [
+      {
+        "name": "payload",
+        "type": "string"
+      }
+    ]
+  }
+]

@@ -1,0 +1,115 @@
+{
+  "name": "MAT-02 - Export inventaire XLSX",
+  "nodes": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000015",
+      "name": "Manual export",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000016",
+      "name": "Read journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000017",
+      "name": "Build inventory rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function model(){\n const fail=(m)=>{throw new Error(m)};\n const str=(v,max=120,required=false)=>{if(typeof v!=='string')fail('Texte invalide');const t=v.trim();if(t.length>max||(required&&!t))fail('Champ texte invalide');return t};\n const num=(v,zero=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v>(1e7)||v<(zero?0:0.000001))fail('Quantité invalide');return Math.round(v*1e6)/1e6};\n const uuid=(v)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))fail('Identifiant invalide');return v.toLowerCase()};\n const round=v=>Math.round(v*1e6)/1e6;\n function apply(s,e){\n  const c=e.command; const action=c.action;\n  if(action==='article_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');\n   const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);\n   if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');\n   if(typeof a.archived!=='boolean')fail('Statut invalide');\n   if(old&&old.kind!==a.kind&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type impossible avec un stock ou prêt actif');\n   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');\n   s.articles.set(id,{id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,location:str(a.location||'',100),owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,archived:a.archived});return {articleId:id};\n  }\n  if(action==='kit_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);\n   if(!Array.isArray(k.components)||k.components.length<1||k.components.length>50)fail('Composition invalide');\n   const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);return {articleId,quantity:num(x.quantity)}});\n   s.kits.set(id,{id,name:str(k.name,120,true),components});return {};\n  }\n  if(!['in','out','loan_in','loan_out','return','adjust'].includes(action))fail('Action inconnue');\n  const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');\n  const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);\n  if(a.kind==='equipment'&&!Number.isInteger(q))fail('Quantité entière requise pour un équipement');\n  let delta=0,loan=null,close=null;\n  if(action==='in')delta=q;\n  if(action==='out')delta=-q;\n  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-a.stock}\n  if(action==='loan_in'||action==='loan_out'){\n   if(a.kind!=='equipment')fail('Prêt réservé aux équipements');\n   const due=str(c.due||'',10);if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');\n   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note};delta=action==='loan_out'?-q:q;\n  }\n  if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}\n  if(round(a.stock+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant ou hors limites');\n  a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);\n  return {articleId:id,quantity:q,note};\n }\n function replay(rows){\n  const s={articles:new Map(),loans:new Map(),kits:new Map(),history:[],seen:new Map()};\n  for(const row of rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id))){\n   let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}\n   if(!e||!e.command||!e.id||!e.actor||!e.at)fail('Journal corrompu : événement incomplet');\n   if(s.seen.has(e.id))continue;\n   const h={id:e.id,action:e.command.action,actor:e.actor,at:e.at,accepted:false};\n   try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}\n   s.history.push(h);s.seen.set(e.id,{event:e,result:h})\n  }return s;\n }\n function snapshot(s,member,writeEnabled){\n  return {articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};\n }\n return {apply,replay,snapshot,uuid};\n}\nconst m=model(),s=m.replay($input.all().map(x=>x.json));const clean=v=>typeof v==='string'&&/^[=+\\-@\\t\\r]/.test(v)?\"'\"+v:v;\nconst rows=[...s.articles.values()].filter(a=>!a.archived).map(a=>({Reference:a.id,Article:clean(a.name),Categorie:clean(a.category),Variante:clean(a.variant),Type:a.kind,Unite:clean(a.unit),Disponible:a.stock,Seuil:a.threshold,Emplacement:clean(a.location),Proprietaire:clean(a.owner)}));return (rows.length?rows:[{Reference:'',Article:'Aucune référence'}]).map(json=>({json}));"
+      }
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000018",
+      "name": "Export XLSX",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "inventaire-materiel.xlsx",
+          "sheetName": "Inventaire",
+          "headerRow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual export": {
+      "main": [
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal": {
+      "main": [
+        [
+          {
+            "node": "Build inventory rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build inventory rows": {
+      "main": [
+        [
+          {
+            "node": "Export XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}

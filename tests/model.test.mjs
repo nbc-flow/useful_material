@@ -1,0 +1,9 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {model} from '../backend/model.mjs';
+const a='00000000-0000-4000-8000-000000000001';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const event=(n,command,role='member')=>({id:id(n),actor:'test',role,at:'2026-01-01T00:00:00Z',command});
+const row=(n,command,role)=>({id:n,payload:JSON.stringify(event(n,command,role))});
+const create=row(2,{action:'article_save',article:{id:a,name:'Table',category:'Logistique',unit:'unité',kind:'equipment',threshold:0,archived:false}},'admin');
+test('stock insuffisant, doublon et ordre',()=>{const r=model().replay([row(4,{action:'out',articleId:a,quantity:4}),create,row(3,{action:'in',articleId:a,quantity:3}),row(3,{action:'in',articleId:a,quantity:3})]);assert.equal(r.articles.get(a).stock,3);assert.equal(r.history.length,3);assert.equal(r.history[2].accepted,false)});
+test('prêt, retour partiel, emprunt et retour propriétaire',()=>{const r=model().replay([create,row(3,{action:'in',articleId:a,quantity:4}),row(4,{action:'loan_out',articleId:a,quantity:3,person:'A'}),row(5,{action:'return',articleId:a,quantity:1,loanId:id(4)}),row(6,{action:'loan_in',articleId:a,quantity:2,person:'B'}),row(7,{action:'return',articleId:a,quantity:1,loanId:id(6)})]);assert.equal(r.articles.get(a).stock,3);assert.equal(r.loans.get(id(4)).remaining,2);assert.equal(r.loans.get(id(6)).remaining,1)});
+test('droits et kit limitant',()=>{const r=model().replay([create,row(3,{action:'in',articleId:a,quantity:4}),row(4,{action:'adjust',articleId:a,quantity:0,note:'test'}),row(5,{action:'kit_save',kit:{id:id(10),name:'Kit',components:[{articleId:a,quantity:3}]}},'admin')]);assert.equal(r.history[2].accepted,false);assert.equal(model().snapshot(r,{id:'x',role:'member'},true).kits[0].available,1)});
