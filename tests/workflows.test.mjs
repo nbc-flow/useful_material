@@ -58,3 +58,38 @@ test('classification prudente des uploads',async()=>{
  assert.equal(await run({statusCode:500}),'uncertain');
  assert.equal(await run({error:'timeout'}),'uncertain');
 });
+
+test('requête canonique : seules les données métier sont conservées',async()=>{
+ const src=load(names[0]).nodes.find(n=>n.name==='Request guard').parameters.jsCode;
+ const fn=new AsyncFunction('$json','require','Buffer',src);
+ const requestId='00000000-0000-4000-8000-000000000001',articleId='00000000-0000-4000-8000-000000000002',locationId='00000000-0000-4000-8000-000000000003';
+ const r=(await fn({headers:{authorization:'Bearer '+'a'.repeat(64)},body:{action:'in',requestId,articleId,locationId,quantity:4,password:'not-for-journal',unexpected:'test'}},require,Buffer))[0].json;
+ assert.equal(r.valid,true);assert.deepEqual(r.command,{action:'in',requestId,articleId,locationId,quantity:4});assert.notEqual(r.token_hash,'a'.repeat(64));
+ const bad=(await fn({headers:{authorization:'Bearer '+'a'.repeat(64)},body:{action:'in',requestId:'bad'}},require,Buffer))[0].json;assert.equal(bad.status,400);
+});
+test('résolution d’une écriture incertaine : annulation et refus de commit tardif',async()=>{
+ const w=load(names[0]),get=name=>w.nodes.find(n=>n.name===name).parameters.jsCode;
+ const evaluate=new AsyncFunction('$input','$',get('Evaluate command').replace('const WRITE_ENABLED=false','const WRITE_ENABLED=true'));
+ const confirm=new AsyncFunction('$input','$',get('Confirm persisted'));
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),requestId=id(20),member={id:'test',role:'member'};
+ const row=(n,command)=>({id:n,payload:JSON.stringify({id:id(n+100),actor:'test',role:'admin',at:'2026-01-01T00:00:00Z',command})});
+ const rows=[row(1,{action:'location_save',location:{id:id(2),name:'A'}}),row(2,{action:'article_save',article:{id:id(1),name:'Test',category:'Test',kind:'equipment',unit:'unité',threshold:0,archived:false}})];
+ const command={action:'in',requestId,articleId:id(1),locationId:id(2),quantity:4};
+ const run=async(fn,cmd,rs,who=member)=>(await fn({all:()=>rs.map(json=>({json}))},name=>({first:()=>({json:name==='Authorize'?{member:who}:{command:cmd}})})))[0].json;
+ const cancel={action:'resolve_pending',requestId};const p=await run(evaluate,cancel,rows);assert.equal(p.insert,true);
+ const cancelled=[...rows,{id:3,payload:p.payload}];const c=await run(confirm,cancel,cancelled);assert.equal(c.body.data.resolution,'cancelled');assert.equal(c.body.data.articles[0].stock,0);
+ assert.equal((await run(evaluate,command,cancelled)).status,409);
+ const a=await run(evaluate,command,rows);assert.equal(a.insert,true);
+ const accepted=[...rows,{id:3,payload:a.payload}];assert.equal((await run(confirm,command,accepted)).body.data.articles[0].stock,4);
+ assert.equal((await run(evaluate,cancel,accepted)).body.data.resolution,'accepted');assert.equal((await run(evaluate,command,accepted)).insert,false);
+ assert.equal((await run(evaluate,cancel,accepted,{id:'other',role:'member'})).status,409);
+});
+test('session expirée ou révoquée : refus serveur',async()=>{
+ const w=load(names[0]),session=new AsyncFunction('$input','$',w.nodes.find(n=>n.name==='Check session').parameters.jsCode),authorize=new AsyncFunction('$input','$',w.nodes.find(n=>n.name==='Authorize').parameters.jsCode);
+ const row={token_hash:'hash',username:'test',auth_version:'version1',expires_at:new Date(Date.now()+10000).toISOString()};
+ const runSession=async r=>(await session({all:()=>[{json:r}]},()=>({first:()=>({json:{token_hash:'hash'}})})))[0].json;
+ assert.equal((await runSession(row)).authorized,true);assert.equal((await runSession({...row,expires_at:'2000-01-01T00:00:00Z'})).status,401);
+ const runMember=async r=>(await authorize({all:()=>[{json:r}]},()=>({first:()=>({json:{username:'test',auth_version:'version1'}})})))[0].json;
+ const m={username:'test',member_id:'test',auth_version:'version1',role:'member',enabled:true};
+ assert.equal((await runMember(m)).authorized,true);assert.equal((await runMember({...m,enabled:false})).status,401);assert.equal((await runMember({...m,auth_version:'version2'})).status,401);
+});

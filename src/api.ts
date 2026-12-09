@@ -4,7 +4,7 @@ export const configured = /^https:\/\//.test(url)
 export class ApiError extends Error { constructor(public status:number,message:string,public definitive=false){super(message)} }
 async function call<T>(key:string,command:Command):Promise<T>{
  if(!configured)throw new ApiError(0,'URL API non configurée.')
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000)
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),command.action==='logout'?5000:['login','snapshot'].includes(command.action)?15000:90000)
  try{
  const headers:Record<string,string>={'Content-Type':'application/json'}
  if(key)headers.Authorization='Bearer '+key

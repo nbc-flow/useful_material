@@ -9,3 +9,5 @@ Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Renseigner VIT
 ## Fonctionnalités
 
 Identifiant/mot de passe individuel, sessions serveur 7 jours (jeton en mémoire uniquement), rôles membre/admin, création de références par tous et édition admin, stocks par emplacement et transferts, prêts/retours partiels, kits, historique, classeur six onglets et synchronisation kDrive après chaque événement accepté, reprise programmée. Catalogue vide, aucune photo. L'export est une copie de consultation, pas la source de données.
+
+[Rapport de revue du code et limites](docs/security-review.md).
