@@ -2,14 +2,18 @@ import type { Command, Snapshot } from './types'
 const url = (import.meta.env.VITE_API_URL || '').trim()
 export const configured = /^https:\/\//.test(url)
 export class ApiError extends Error { constructor(public status:number,message:string){super(message)} }
-export async function request(key:string,command:Command):Promise<Snapshot>{
- if(!configured) throw new ApiError(0,'URL API non configurée.')
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000)
- try {
- const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(command),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal})
- let data:any
- try {data=await r.json()}catch{throw new ApiError(r.status,'Réponse API invalide.')}
+async function call<T>(key:string,command:Command):Promise<T>{
+ if(!configured)throw new ApiError(0,'URL API non configurée.')
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000)
+ try{
+ const headers:Record<string,string>={'Content-Type':'application/json'}
+ if(key)headers.Authorization='Bearer '+key
+ const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(command),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal})
+ let data:any;try{data=await r.json()}catch{throw new ApiError(r.status,'Réponse API invalide.')}
  if(!r.ok||data.ok!==true)throw new ApiError(r.status,data.error||'Opération impossible.')
- return data.data as Snapshot
- } finally {clearTimeout(timeout)}
+ return data.data as T
+ }finally{clearTimeout(timeout)}
 }
+export const request=(key:string,command:Command)=>call<Snapshot>(key,command)
+export const login=(username:string,password:string)=>call<{token:string;expiresAt:string}>('',{action:'login',username,password})
+export const revoke=(key:string)=>call<{revoked:boolean}>(key,{action:'logout'})

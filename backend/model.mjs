@@ -6,14 +6,20 @@ function model(){
  const round=v=>Math.round(v*1e6)/1e6;
  function apply(s,e){
   const c=e.command; const action=c.action;
+  if(action==='location_save'){
+   if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');
+   const l=c.location||{},id=uuid(l.id),name=str(l.name,100,true);
+   if([...s.locations.values()].some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))fail('Nom d’emplacement déjà utilisé');
+   s.locations.set(id,{id,name});return {};
+  }
   if(action==='article_save'){
-   if(e.role!=='admin')fail('Accès réservé aux administrateurs');
    const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);
+   if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');
    if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');
    if(typeof a.archived!=='boolean')fail('Statut invalide');
    if(old&&old.kind!==a.kind&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type impossible avec un stock ou prêt actif');
    if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');
-   s.articles.set(id,{id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,location:str(a.location||'',100),owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,archived:a.archived});return {articleId:id};
+   s.articles.set(id,{id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived});return {articleId:id};
   }
   if(action==='kit_save'){
    if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);
@@ -21,26 +27,34 @@ function model(){
    const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);return {articleId,quantity:num(x.quantity)}});
    s.kits.set(id,{id,name:str(k.name,120,true),components});return {};
   }
-  if(!['in','out','loan_in','loan_out','return','adjust'].includes(action))fail('Action inconnue');
+  if(!['in','out','loan_in','loan_out','return','adjust','transfer'].includes(action))fail('Action inconnue');
   const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');
   const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);
   if(a.kind==='equipment'&&!Number.isInteger(q))fail('Quantité entière requise pour un équipement');
+  const locationId=uuid(c.locationId);if(!s.locations.has(locationId))fail('Emplacement inconnu');
+  const current=a.stocks[locationId]||0;
+  if(action==='transfer'){
+   const to=uuid(c.toLocationId);if(to===locationId||!s.locations.has(to))fail('Destination invalide');
+   if(q>current)fail('Stock insuffisant à cet emplacement');
+   a.stocks[locationId]=round(current-q);a.stocks[to]=round((a.stocks[to]||0)+q);
+   return {articleId:id,quantity:q,note,locationId,toLocationId:to};
+  }
   let delta=0,loan=null,close=null;
   if(action==='in')delta=q;
   if(action==='out')delta=-q;
-  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-a.stock}
+  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-current}
   if(action==='loan_in'||action==='loan_out'){
    if(a.kind!=='equipment')fail('Prêt réservé aux équipements');
    const due=str(c.due||'',10);if(due&&(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');
-   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note};delta=action==='loan_out'?-q:q;
+   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note,locationId};delta=action==='loan_out'?-q:q;
   }
   if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}
-  if(round(a.stock+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant ou hors limites');
-  a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);
-  return {articleId:id,quantity:q,note};
+  if(round(current+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant à cet emplacement ou hors limites');
+  a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);
+  return {articleId:id,quantity:q,note,locationId};
  }
  function replay(rows){
-  const s={articles:new Map(),loans:new Map(),kits:new Map(),history:[],seen:new Map()};
+  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};
   for(const row of rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id))){
    let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}
    if(!e||!e.command||!e.id||!e.actor||!e.at)fail('Journal corrompu : événement incomplet');
@@ -51,7 +65,7 @@ function model(){
   }return s;
  }
  function snapshot(s,member,writeEnabled){
-  return {articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};
+  return {locations:[...s.locations.values()],articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};
  }
  return {apply,replay,snapshot,uuid};
 }

@@ -3,11 +3,11 @@
     "name": "mat_members",
     "columns": [
       {
-        "name": "member_id",
+        "name": "username",
         "type": "string"
       },
       {
-        "name": "key_hash",
+        "name": "member_id",
         "type": "string"
       },
       {
@@ -15,8 +15,37 @@
         "type": "string"
       },
       {
+        "name": "salt",
+        "type": "string"
+      },
+      {
+        "name": "password_hash",
+        "type": "string"
+      },
+      {
+        "name": "auth_version",
+        "type": "string"
+      },
+      {
         "name": "enabled",
         "type": "boolean"
+      }
+    ]
+  },
+  {
+    "name": "mat_sessions",
+    "columns": [
+      {
+        "name": "token_hash",
+        "type": "string"
+      },
+      {
+        "name": "username",
+        "type": "string"
+      },
+      {
+        "name": "auth_version",
+        "type": "string"
       },
       {
         "name": "expires_at",
