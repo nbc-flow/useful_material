@@ -6,7 +6,7 @@ import type {Article,Snapshot,Command,Loan,Kit} from './types'
 const $q=useQuasar(), key=ref(''), loginKey=ref(''), snapshot=ref<Snapshot|null>(null), busy=ref(false), error=ref(''), page=ref('stock'), search=ref(''), category=ref('Toutes'), dlg=ref(false), pending=ref<Command|null>(null)
 const categories=computed(()=>['Toutes',...new Set(snapshot.value?.articles.filter(a=>!a.archived).map(a=>a.category)||[])])
 const active=computed(()=>snapshot.value?.articles.filter(a=>!a.archived)||[])
-const articles=computed(()=>active.value.filter(a=>(category.value==='Toutes'||a.category===category.value)&&[a.name,a.variant,a.location,a.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
+const articles=computed(()=>active.value.filter(a=>(category.value==='Toutes'||a.category===category.value)&&[a.name,a.variant,a.location,a.category].join(' ').toLowerCase().includes(String(search.value||'').toLowerCase())))
 const isAdmin=computed(()=>snapshot.value?.member.role==='admin')
 const canWrite=computed(()=>!!snapshot.value?.writeEnabled)
 const openLoans=computed(()=>snapshot.value?.loans.filter(l=>l.remaining>0)||[])

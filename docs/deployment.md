@@ -37,3 +37,7 @@ MAT-02 lit le journal et produit inventaire-materiel.xlsx dans le nœud Convert 
 ## Contrat API
 
 POST JSON, Authorization: Bearer <clé individuelle hex 64 caractères>. Actions snapshot (lecture), article_save, kit_save, in, out, adjust, loan_in, loan_out, return. Toute écriture porte requestId UUID. Le serveur fixe actor, role, timestamp. La réponse est {ok:true,data:{articles,loans,kits,history,member,writeEnabled}} ou {ok:false,error}. Toutes les mutations doivent être validées côté backend. Historique 200 derniers événements côté UI, journal entier dans n8n. Les données utilisateur sont des identifiants minimaux, pas des emails. Les noms de prêteurs et emplacements restent visibles aux membres autorisés : privilégier les pseudonymes. 
+
+## 7. Versions et sécurité des dépendances
+
+Le pipeline contrôle npm audit (seuil high), les tests et la compilation avant publication. Les navigateurs anciens, en particulier Safari iOS, doivent être testés sur appareils réels : la version moderne de Quasar/Vite ne garantit pas iOS 16. Ne pas contourner le contrôle d'audit pour mettre en production.
