@@ -61,5 +61,22 @@
         "type": "string"
       }
     ]
+  },
+  {
+    "name": "mat_sync",
+    "columns": [
+      {
+        "name": "scope",
+        "type": "string"
+      },
+      {
+        "name": "revision",
+        "type": "number"
+      },
+      {
+        "name": "synced_at",
+        "type": "string"
+      }
+    ]
   }
 ]

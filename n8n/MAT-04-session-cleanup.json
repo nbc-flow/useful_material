@@ -67,7 +67,7 @@
       ],
       "parameters": {
         "resource": "row",
-        "operation": "delete",
+        "operation": "deleteRows",
         "dataTableId": {
           "__rl": true,
           "mode": "id",

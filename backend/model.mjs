@@ -17,7 +17,7 @@ function model(){
    if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');
    if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');
    if(typeof a.archived!=='boolean')fail('Statut invalide');
-   if(old&&old.kind!==a.kind&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type impossible avec un stock ou prêt actif');
+   if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');
    if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');
    s.articles.set(id,{id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived});return {articleId:id};
   }
