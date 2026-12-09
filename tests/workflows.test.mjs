@@ -44,3 +44,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,file],{encoding:'utf8'});assert.equal(py.status,0,py.stderr||String(py.error||''));
  }finally{rmSync(tmp,{recursive:true,force:true})}
 });
+
+test('binaire via Convert to File, tri explicite du journal et limitation login',()=>{
+ for(const file of names.slice(0,3)){const w=load(file);const conv=w.nodes.find(n=>n.name==='Convert workbook to file');assert.equal(conv.parameters.operation,'toBinary');assert.equal(conv.parameters.sourceProperty,'base64');for(const n of w.nodes.filter(n=>n.type.endsWith('.dataTable')&&n.parameters.operation==='get'&&n.parameters.dataTableId.value.includes('JOURNAL')))assert.equal(n.parameters.orderByColumn,'id')}
+ const api=load(names[0]);assert.match(api.nodes.find(n=>n.name==='Login budget').parameters.query,/ON CONFLICT/);assert(api.connections['Upload uncertain?'].main[0].some(e=>e.node==='Uncertain upload response'));
+});
+test('classification prudente des uploads',async()=>{
+ const api=load(names[0]),src=api.nodes.find(n=>n.name==='Sync result').parameters.jsCode;
+ const fn=new AsyncFunction('$input','$',src);
+ const run=async r=>(await fn({first:()=>({json:r})},()=>({first:()=>({json:{body:{data:{}}}})})))[0].json.body.data.syncStatus;
+ assert.equal(await run({statusCode:200,body:{result:'success'}}),'ok');
+ assert.equal(await run({statusCode:403,body:{result:'error'}}),'failed');
+ assert.equal(await run({statusCode:500}),'uncertain');
+ assert.equal(await run({error:'timeout'}),'uncertain');
+});
