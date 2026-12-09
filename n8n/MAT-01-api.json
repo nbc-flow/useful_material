@@ -798,7 +798,7 @@
         -200
       ],
       "parameters": {
-        "jsCode": "const ENABLE_UPLOAD=false; // Enable in private workflow only after testing folder and credential.\nconst DRIVE_ID='REPLACE_DRIVE_ID', DIRECTORY_ID='REPLACE_DIRECTORY_ID';\nconst item=$input.first();\nif(!ENABLE_UPLOAD||!/^\\d+$/.test(DRIVE_ID)||!/^\\d+$/.test(DIRECTORY_ID)||!item.binary?.data)return [{json:{skip:true}}];\nconst b=$('Build workbook').first().json;if(!Number.isSafeInteger(b.totalSize)||b.totalSize<1)throw Error('Taille fichier invalide');\nreturn [{json:{fileName:b.fileName,totalSize:b.totalSize,driveId:DRIVE_ID,directoryId:DIRECTORY_ID,skip:false},binary:item.binary}];"
+        "jsCode": "const cfg=$('Sync settings').first().json,item=$input.first();\nif(!cfg.enabled||!/^\\d+$/.test(cfg.driveId)||!/^\\d+$/.test(cfg.directoryId)||!item.binary?.data)return [{json:{skip:true}}];\nconst b=$('Build workbook').first().json;if(!Number.isSafeInteger(b.totalSize)||b.totalSize<1)throw Error('Taille fichier invalide');\nreturn [{json:{fileName:b.fileName,totalSize:b.totalSize,driveId:cfg.driveId,directoryId:cfg.directoryId,skip:false},binary:item.binary}];"
       }
     },
     {
@@ -936,7 +936,7 @@
         100
       ],
       "parameters": {
-        "jsCode": "if($json.released!==true)throw new Error('Verrou non libéré : vérifier avant toute nouvelle écriture');let r;for(const name of ['Sync result','Sync skipped','Confirm persisted','Evaluate command']){try{const n=$(name);if(n.isExecuted){r=n.first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok){if($('Record synced revision').isExecuted&&$('Record synced revision').first().json.error)r.body.data.syncStatus='pending';if(!r.body.data.syncStatus)r.body.data.syncStatus='pending'}return [{json:r}];"
+        "jsCode": "if($json.released!==true)throw new Error('Verrou non libéré : vérifier avant toute nouvelle écriture');let r;for(const name of ['Sync result','Sync skipped','Sync disabled','Confirm persisted','Evaluate command']){try{const n=$(name);if(n.isExecuted){r=n.first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok){if($('Record synced revision').isExecuted&&$('Record synced revision').first().json.error)r.body.data.syncStatus='pending';if(!r.body.data.syncStatus)r.body.data.syncStatus='pending'}return [{json:r}];"
       }
     },
     {
@@ -1529,6 +1529,66 @@
       ],
       "parameters": {
         "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.at_ms)&&typeof r.login_bucket==='string');\nconst attempt=$('Record login attempt').first().json, now=Number(attempt.at_ms);\nif(!Number.isSafeInteger(now)||!Number.isSafeInteger(Number(attempt.id))||!rows.some(r=>Number(r.id)===Number(attempt.id)))throw Error('Tentative de connexion non confirmée');\nconst minute=Math.floor(now/60000)*60000,window=Math.floor(now/600000)*600000;\nconst own=$('Request guard').first().json.login_bucket;\nconst allowed=rows.filter(r=>r.at_ms>=minute&&r.at_ms<minute+60000).length<=30&&rows.filter(r=>r.login_bucket===own&&r.at_ms>=window&&r.at_ms<window+600000).length<=5;\nreturn [{json:{allowed}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001401",
+      "name": "Sync settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3950,
+        -370
+      ],
+      "parameters": {
+        "jsCode": "const ENABLE_UPLOAD=false; // Optional kDrive integration. Enable only after private test.\nconst DRIVE_ID='REPLACE_DRIVE_ID', DIRECTORY_ID='REPLACE_DIRECTORY_ID';\nreturn [{json:{enabled:ENABLE_UPLOAD,driveId:DRIVE_ID,directoryId:DIRECTORY_ID}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001403",
+      "name": "Sync enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4150,
+        -370
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-000000001402",
+              "leftValue": "={{ $json.enabled === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001404",
+      "name": "Sync disabled",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4350,
+        -520
+      ],
+      "parameters": {
+        "jsCode": "const reply=$('Confirm persisted').first().json;reply.body.data.syncStatus='disabled';return [{json:reply}];"
       }
     }
   ],
@@ -2123,7 +2183,7 @@
         ],
         [
           {
-            "node": "Export snapshot",
+            "node": "Sync settings",
             "type": "main",
             "index": 0
           }
@@ -2219,6 +2279,46 @@
         [
           {
             "node": "Login budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync settings": {
+      "main": [
+        [
+          {
+            "node": "Sync enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync enabled?": {
+      "main": [
+        [
+          {
+            "node": "Export snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync disabled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync disabled": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
             "type": "main",
             "index": 0
           }

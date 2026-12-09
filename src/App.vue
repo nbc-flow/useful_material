@@ -52,7 +52,7 @@ async function submit(){if(busy.value||!canWrite.value||(recoveryId.value&&!pend
  else if(dialogKind.value==='kit')cmd={action:'kit_save',kit:{...kitForm.value,components:kitForm.value.components.map(c=>({...c,quantity:Number(c.quantity)}))},requestId:crypto.randomUUID()}
  else cmd={...form.value,quantity:Number(form.value.quantity),requestId:crypto.randomUUID()}
  pending.value=cmd;rememberPending(String(cmd.requestId));busy.value=true;error.value=''
- try{snapshot.value=await request(key.value,cmd);clearPending();dlg.value=false;$q.notify({type:snapshot.value.syncStatus==='ok'?'positive':'warning',message:snapshot.value.syncStatus==='ok'?'Opération enregistrée et Excel synchronisé.':snapshot.value.syncStatus==='uncertain'?'Opération enregistrée. Upload incertain : contacter un administrateur.':'Opération enregistrée. Synchronisation Excel à vérifier.'})}
+ try{snapshot.value=await request(key.value,cmd);clearPending();dlg.value=false;$q.notify({type:['ok','disabled'].includes(snapshot.value.syncStatus||'')?'positive':'warning',message:snapshot.value.syncStatus==='ok'?'Opération enregistrée et Excel synchronisé.':snapshot.value.syncStatus==='disabled'?'Opération enregistrée.':snapshot.value.syncStatus==='uncertain'?'Opération enregistrée. Upload incertain : contacter un administrateur.':'Opération enregistrée. Synchronisation Excel à vérifier.'})}
  catch(e){if(!wasUncertain&&e instanceof ApiError&&e.definitive&&[400,401,403,409,422,423,429,503].includes(e.status))clearPending();handle(e)}
  finally{busy.value=false}
 }

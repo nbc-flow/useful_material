@@ -125,3 +125,10 @@ test('budget login Data Tables : limites et confirmation de la tentative',async(
  assert.equal(await run(Array.from({length:31},(_,i)=>({...attempt,id:i+1,login_bucket:i===0?'a':'other'}))),false);
  await assert.rejects(()=>run([]),/non confirmée/);
 });
+
+test('kDrive facultatif : export ignoré quand désactivé',()=>{
+ const api=load(names[0]);
+ assert.match(api.nodes.find(n=>n.name==='Sync settings').parameters.jsCode,/const ENABLE_UPLOAD=false/);
+ assert.equal(api.connections['Sync enabled?'].main[1][0].node,'Sync disabled');
+ assert.equal(api.connections['Sync disabled'].main[0][0].node,'Release write lock');
+});

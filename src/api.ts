@@ -12,7 +12,7 @@ async function call<T>(key:string,command:Command):Promise<T>{
  let data:any;try{data=await r.json()}catch{throw new ApiError(r.status,'Réponse API invalide.')}
  if(!r.ok||data?.ok!==true)throw new ApiError(r.status,typeof data?.error==='string'?data.error:'Opération impossible.',data?.ok===false&&typeof data?.error==='string')
  return data.data as T
- }finally{clearTimeout(timeout)}
+ }catch(e){if(e instanceof ApiError)throw e;throw new ApiError(0,'Le serveur n8n est indisponible ou inaccessible. Vérifiez la connexion et la configuration du webhook.')}finally{clearTimeout(timeout)}
 }
 export const request=(key:string,command:Command)=>call<Snapshot>(key,command)
 export const login=(username:string,password:string)=>call<{token:string;expiresAt:string}>('',{action:'login',username,password})
