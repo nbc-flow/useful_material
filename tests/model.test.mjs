@@ -1,0 +1,15 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {model} from '../backend/model.mjs';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),a=id(1),l=id(2),l2=id(3);
+const row=(n,command,role='member')=>({id:n,payload:JSON.stringify({id:id(100+n),actor:'test',role,at:'2026-01-01T00:00:00Z',command})});
+const article={id:a,name:'Table',category:'Logistique',unit:'unité',kind:'equipment',threshold:0,archived:false};
+const initial=[row(1,{action:'location_save',location:{id:l,name:'A'}},'admin'),row(2,{action:'location_save',location:{id:l2,name:'B'}},'admin'),row(3,{action:'article_save',article})];
+const mov=(n,action,quantity,extra={},role)=>row(n,{action,articleId:a,locationId:l,quantity,...extra},role);
+test('membre crée mais ne modifie pas une référence',()=>{const r=model().replay([...initial,row(4,{action:'article_save',article:{...article,name:'Autre'}})]);assert.equal(r.articles.get(a).name,'Table');assert.equal(r.history.at(-1).accepted,false)});
+test('transfert et insuffisance locale',()=>{const r=model().replay([...initial,mov(4,'in',5),mov(5,'transfer',2,{toLocationId:l2}),mov(6,'out',3,{locationId:l2})]);assert.equal(r.articles.get(a).stock,5);assert.equal(r.articles.get(a).stocks[l],3);assert.equal(r.articles.get(a).stocks[l2],2);assert.equal(r.history.at(-1).accepted,false)});
+test('ordre et idempotence',()=>{const r=model().replay([mov(5,'out',6),...initial,mov(4,'in',5),mov(4,'in',5)]);assert.equal(r.articles.get(a).stock,5);assert.equal(r.history.length,5)});
+test('prêt, retour partiel vers autre emplacement, emprunt',()=>{const r=model().replay([...initial,mov(4,'in',4),mov(5,'loan_out',3,{person:'A'}),mov(6,'return',1,{loanId:id(105),locationId:l2}),mov(7,'loan_in',2,{person:'B'}),mov(8,'return',1,{loanId:id(107)})]);assert.equal(r.articles.get(a).stock,3);assert.equal(r.articles.get(a).stocks[l2],1);assert.equal(r.loans.get(id(105)).remaining,2);assert.equal(r.loans.get(id(107)).remaining,1)});
+test('correction admin et kit',()=>{const r=model().replay([...initial,mov(4,'in',4),mov(5,'adjust',0,{note:'test'}),row(6,{action:'kit_save',kit:{id:id(9),name:'Kit',components:[{articleId:a,quantity:3}]}},'admin')]);assert.equal(r.history[4].accepted,false);assert.equal(model().snapshot(r,{id:'x',role:'member'},true).kits[0].available,1)});
+
+test('unité discrète et doublon de référence',()=>{const r=model().replay([...initial,mov(4,'in',1.5),row(5,{action:'article_save',article:{...article,id:id(20)}})]);assert.equal(r.articles.get(a).stock,0);assert.equal(r.history.at(-2).accepted,false);assert.equal(r.history.at(-1).accepted,false)});
+test('annulation empêche une demande tardive et ne modifie pas le stock',()=>{const c=row(4,{action:'cancel_pending',requestId:id(104)});const r=model().replay([...initial,c]);assert.equal(r.seen.get(id(104)).result.cancelled,true);assert.equal(r.articles.get(a).stock,0)});
+test('journal contradictoire détecté',()=>{assert.throws(()=>model().replay([...initial,mov(4,'in',1),mov(4,'in',2)]),/contradictoire/)});

@@ -1,1 +1,11 @@
-# useful_material
+# Useful Material — V1
+
+Vue 3, TypeScript, Quasar, Vite et n8n Data Tables. Aucun serveur SQL ni credential PostgreSQL spécifique au projet. GitHub Pages publie uniquement le frontend statique ; les données et les comptes restent dans n8n. kDrive est une destination d'export facultative, pas un backend.
+
+## Démarrage
+
+Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Le pipeline Pages utilise l'URL publique https://n8n.altazur.fr/webhook/useful-material-v1 (variable VITE_API_URL facultative pour la remplacer). Voir [guide de déploiement](docs/deployment.md) et [revue de sécurité](docs/security-review.md).
+
+## Fonctionnalités
+
+Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement), inventaire par lieu, transferts, prêts/retours, kits, historique et export XLSX à six onglets. Quatre workflows, six Data Tables. Catalogue vide. Les écritures et uploads kDrive sont désactivés dans les JSON jusqu'à recette réelle. Aucun token ni donnée privée dans GitHub.

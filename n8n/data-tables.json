@@ -1,0 +1,112 @@
+[
+  {
+    "name": "mat_members",
+    "columns": [
+      {
+        "name": "username",
+        "type": "string"
+      },
+      {
+        "name": "member_id",
+        "type": "string"
+      },
+      {
+        "name": "role",
+        "type": "string"
+      },
+      {
+        "name": "salt",
+        "type": "string"
+      },
+      {
+        "name": "password_hash",
+        "type": "string"
+      },
+      {
+        "name": "auth_version",
+        "type": "string"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean"
+      }
+    ]
+  },
+  {
+    "name": "mat_sessions",
+    "columns": [
+      {
+        "name": "token_hash",
+        "type": "string"
+      },
+      {
+        "name": "username",
+        "type": "string"
+      },
+      {
+        "name": "auth_version",
+        "type": "string"
+      },
+      {
+        "name": "expires_at",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_journal",
+    "columns": [
+      {
+        "name": "payload",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_sync",
+    "columns": [
+      {
+        "name": "scope",
+        "type": "string"
+      },
+      {
+        "name": "revision",
+        "type": "number"
+      },
+      {
+        "name": "synced_at",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_control",
+    "columns": [
+      {
+        "name": "scope",
+        "type": "string"
+      },
+      {
+        "name": "owner",
+        "type": "string"
+      },
+      {
+        "name": "acquired_at",
+        "type": "string"
+      }
+    ]
+  },
+  {
+    "name": "mat_login_attempts",
+    "columns": [
+      {
+        "name": "login_bucket",
+        "type": "string"
+      },
+      {
+        "name": "at_ms",
+        "type": "number"
+      }
+    ]
+  }
+]
