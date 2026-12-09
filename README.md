@@ -4,7 +4,7 @@ Vue 3, TypeScript, Quasar, Vite. n8n Data Tables comme source de référence, Po
 
 ## Démarrage
 
-Node.js 22 récent, npm install, npm test, npm run build, npm run dev. Renseigner VITE_API_URL via .env.local ou variable GitHub Actions (URL publique, jamais un token). Voir [guide de déploiement](docs/deployment.md). Les écritures et kDrive restent verrouillés par défaut. Ne pas fusionner pour production sans recette.
+Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Renseigner VITE_API_URL via .env.local ou variable GitHub Actions (URL publique, jamais un token). Voir [guide de déploiement](docs/deployment.md). Les écritures et kDrive restent verrouillés par défaut. Ne pas fusionner pour production sans recette.
 
 ## Fonctionnalités
 
