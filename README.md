@@ -8,8 +8,8 @@ Node.js 22, `npm install`, `npm test`, `npm run build`, `npm run dev`. Copier .e
 
 ## Installation n8n
 
-Lire [le guide](docs/deployment.md). Deux workflows JSON à importer, inactifs par défaut. Créer les deux tables d'après n8n/data-tables.json. Les IDs sont des marqueurs à remplacer par les IDs réels. La V1 est en lecture seule jusqu'à validation des conditions de concurrence et activation explicite de WRITE_ENABLED. Aucun identifiant réel inclus.
+Lire [le guide](docs/deployment.md). Trois workflows JSON à importer, inactifs par défaut. Créer les deux tables d'après n8n/data-tables.json. Les IDs sont des marqueurs à remplacer par les IDs réels. La V1 est en lecture seule jusqu'à validation des conditions de concurrence et activation explicite de WRITE_ENABLED. Aucun identifiant réel inclus.
 
 ## Périmètre
 
-Inventaire par variante, mouvements, prêts/emprunts avec retours partiels, corrections et catalogue administrateur, kits calculés, historique des 200 dernières opérations, export inventaire XLSX manuel. Pas de photos, réservation, OTP email, synchronisation kDrive ni cache hors ligne à ce stade. Ne pas considérer ce dépôt comme un déploiement de production avant la recette.
+Inventaire par variante, mouvements, prêts/emprunts avec retours partiels, corrections et catalogue administrateur, kits calculés, historique des 200 dernières opérations, export inventaire XLSX manuel. Un workflow d'upload kDrive de recette est préparé, verrouillé par défaut et non testé en situation réelle. Pas de photos, réservation, OTP email, synchronisation automatique kDrive ni cache hors ligne à ce stade. Ne pas considérer ce dépôt comme un déploiement de production avant la recette.
