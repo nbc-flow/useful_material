@@ -11,3 +11,6 @@
 Les erreurs certaines avant l'append libèrent le verrou métier. Après un append incertain ou une libération incertaine, le verrou est conservé par prudence ; vérifier journal et exécution avant récupération. Une erreur de génération/export ou marqueur invalide libère le verrou sync et signale l'échec. Un upload ambigu conserve uniquement sync ; les écritures restent indépendantes. Pas de TTL automatique. Un crash peut toujours laisser un verrou occupé. La sécurité réelle du UPDATE conditionnel doit être vérifiée sur n8n. Les tests CI ne sont pas des tests réels de kDrive.
 
 Read sync state utilise Execute Once : la lecture du journal peut retourner plusieurs items et un nœud Data Table suivant peut sinon répéter la lecture du marqueur pour chaque item. Ce comportement peut donner l'apparence d'un doublon même si la table ne contient qu'une ligne. Vérifier ce réglage dans les nouveaux workflows. Ne pas déduire une duplication physique de la seule erreur Needs sync.
+
+## Outillage
+TypeScript 6.0.3, vue-tsc 3.4.0, @vitejs/plugin-vue 6.1.1 et actions/setup-node 7.2.0. La mise à niveau 7.0.2 échoue avec le vérificateur de types Vue actuel (API interne typescript/lib/tsc indisponible). Ne pas désactiver vue-tsc. Le lockfile est généré par npm, la CI définitive utilise npm ci et npm audit.

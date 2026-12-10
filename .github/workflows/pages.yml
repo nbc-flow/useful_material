@@ -14,9 +14,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - run: npm install --package-lock-only --ignore-scripts
-      - name: Export temporary lockfile
-        run: node -e "const b=require('fs').readFileSync('package-lock.json').toString('base64');for(let i=0;i<b.length;i+=1600)console.log('UM_LOCK_'+i+' '+b.slice(i,i+1600))"
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm test
@@ -58,7 +55,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Build de recette (API fictive)
         run: npm run build
