@@ -143,3 +143,5 @@ test('sync isolée et marqueur unique, erreurs certaines libèrent le verrou',as
  assert.equal((await run([])).needed,false);assert.equal((await run([row,{...row,id:2}])).stateError,'État sync absent ou dupliqué');
 });
 test('health check non destructif',()=>{const w=load('MAT-06-health.json');assert(w.nodes.filter(n=>n.type.endsWith('.dataTable')).every(n=>n.parameters.operation==='get'));});
+
+test('lecture unique du marqueur malgré plusieurs événements',()=>{const w=load(names[2]);assert.equal(w.nodes.find(n=>n.name==='Read sync state').executeOnce,true);const h=load('MAT-06-health.json');assert.equal(h.nodes.find(n=>n.name==='Read sync').executeOnce,true);assert.equal(h.nodes.find(n=>n.name==='Read journal').executeOnce,true)});

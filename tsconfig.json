@@ -14,7 +14,8 @@
       "vite/client"
     ],
     "noEmit": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "rootDir": "src"
   },
   "include": [
     "src/**/*.ts",
