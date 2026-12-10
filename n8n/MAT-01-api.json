@@ -1,5 +1,5 @@
 {
-  "name": "MAT-01 - Useful Material API v1",
+  "name": "MAT-01 - Useful Material API v1.1",
   "nodes": [
     {
       "id": "a1000000-0000-4000-8000-000000000002",
@@ -610,7 +610,7 @@
         500
       ],
       "parameters": {
-        "jsCode": "return [{json:{status:423,body:{ok:false,error:'Une opération est en cours. Réessayez dans quelques secondes.'}}}];"
+        "jsCode": "const lock=$('Read lock row').first().json,at=Date.parse(lock.acquired_at||'');const old=lock.owner!=='FREE'&&(!Number.isFinite(at)||Date.now()-at>60000);return [{json:{status:423,body:{ok:false,error:old?'Verrou métier bloqué. Contactez un administrateur.':'Une opération est en cours. Réessayez dans quelques secondes.'}}}];"
       }
     },
     {
@@ -635,7 +635,8 @@
         "orderByColumn": "id",
         "orderByDirection": "ASC"
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000027",
@@ -648,7 +649,8 @@
       ],
       "parameters": {
         "jsCode": "function model(){\n const fail=(m)=>{throw new Error(m)};\n const str=(v,max=120,required=false)=>{if(typeof v!=='string')fail('Texte invalide');const t=v.trim();if(t.length>max||(required&&!t))fail('Champ texte invalide');return t};\n const num=(v,zero=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v>(1e7)||v<(zero?0:0.000001))fail('Quantité invalide');return Math.round(v*1e6)/1e6};\n const uuid=(v)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))fail('Identifiant invalide');return v.toLowerCase()};\n const round=v=>Math.round(v*1e6)/1e6;\n const integerUnit=a=>a.kind==='equipment'||/^(unit[eé]s?|exemplaires?|pi[eè]ces?)$/i.test(a.unit.trim());\n const checkQuantity=(a,q)=>{if(integerUnit(a)&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité');};\n const key=s=>s.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();\n function apply(s,e){\n  const c=e.command; const action=c.action;\n  if(action==='location_save'){\n   if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');\n   const l=c.location||{},id=uuid(l.id),name=str(l.name,100,true);\n   if([...s.locations.values()].some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))fail('Nom d’emplacement déjà utilisé');\n   s.locations.set(id,{id,name});return {locationId:id,note:name};\n  }\n  if(action==='article_save'){\n   const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);\n   if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');\n   if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');\n   if(typeof a.archived!=='boolean')fail('Statut invalide');\n   if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');\n   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');\n   const next={id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived};\n   checkQuantity(next,next.threshold);\n   const fields=['name','category','variant','unit','owner','kind'];\n   if(!next.archived&&[...s.articles.values()].some(x=>x.id!==id&&!x.archived&&fields.every(k=>key(x[k])===key(next[k]))))fail('Une référence identique existe déjà');\n   s.articles.set(id,next);return {articleId:id,note:next.archived?'Référence archivée':old?'Référence modifiée':'Référence créée'};\n  }\n  if(action==='kit_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);\n   if(!Array.isArray(k.components)||k.components.length<1||k.components.length>50)fail('Composition invalide');\n   const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);const quantity=num(x.quantity);checkQuantity(s.articles.get(articleId),quantity);return {articleId,quantity}});\n   const name=str(k.name,120,true);s.kits.set(id,{id,name,components});return {note:name};\n  }\n  if(!['in','out','loan_in','loan_out','return','adjust','transfer'].includes(action))fail('Action inconnue');\n  const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');\n  const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);\n  checkQuantity(a,q);\n  const locationId=uuid(c.locationId);if(!s.locations.has(locationId))fail('Emplacement inconnu');\n  const current=a.stocks[locationId]||0;\n  if(action==='transfer'){\n   const to=uuid(c.toLocationId);if(to===locationId||!s.locations.has(to))fail('Destination invalide');\n   if(q>current)fail('Stock insuffisant à cet emplacement');\n   a.stocks[locationId]=round(current-q);a.stocks[to]=round((a.stocks[to]||0)+q);\n   return {articleId:id,quantity:q,note,locationId,toLocationId:to,delta:0};\n  }\n  let delta=0,loan=null,close=null;\n  if(action==='in')delta=q;\n  if(action==='out')delta=-q;\n  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-current}\n  if(action==='loan_in'||action==='loan_out'){\n   if(a.kind!=='equipment')fail('Prêt réservé aux équipements');\n   const due=str(c.due||'',10);if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');\n   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note,locationId};delta=action==='loan_out'?-q:q;\n  }\n  if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}\n  if(round(current+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant à cet emplacement ou hors limites');\n  a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);\n  return {articleId:id,quantity:q,note,locationId,delta};\n }\n function replay(rows){\n  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};\n  const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));\n  const rowIds=new Map();\n  for(const row of ordered){\n   const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);\n   let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}\n   if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');\n   e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}\n   const h={id:e.id,action:e.command.action,actor:e.actor,at:e.at,accepted:false};\n   if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}\n   s.history.push(h);s.seen.set(e.id,{event:e,result:h})\n  }return s;\n }\n function snapshot(s,member,writeEnabled){\n  return {locations:[...s.locations.values()],articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};\n }\n return {apply,replay,snapshot,uuid};\n}\nconst WRITE_ENABLED=false; // Enable only after verifying the dedicated lock and all acceptance tests.\nconst {replay,snapshot,uuid,apply}=model(),s=replay($input.all().map(x=>x.json)),member=$('Authorize').first().json.member,c=$('Request guard').first().json.command;\nconst reply=(status,body,extra={})=>[{json:{status,body,insert:false,...extra}}];\nconst ok=(resolution)=>reply(200,{ok:true,data:{...snapshot(s,member,WRITE_ENABLED),...(resolution?{resolution}:{})}});\nif(c.action==='snapshot')return ok();\nif(!WRITE_ENABLED)return reply(503,{ok:false,error:'Écritures désactivées'});\ntry{\n const id=uuid(c.requestId),previous=s.seen.get(id);\n if(previous){\n  if(previous.event.actor!==member.id)return reply(409,{ok:false,error:'Identifiant de demande déjà utilisé'});\n  if(c.action==='resolve_pending')return ok(previous.result.cancelled?'cancelled':previous.result.accepted?'accepted':'rejected');\n  if(previous.result.cancelled)return reply(409,{ok:false,error:'Demande annulée : ne pas la renvoyer'});\n  if(JSON.stringify(previous.event.command)!==JSON.stringify(c))return reply(409,{ok:false,error:'Identifiant de demande déjà utilisé'});\n  return previous.result.accepted?ok():reply(409,{ok:false,error:previous.result.error});\n }\n const event={id,actor:member.id,role:member.role,at:new Date().toISOString(),command:c.action==='resolve_pending'?{action:'cancel_pending',requestId:id}:c};\n if(c.action!=='resolve_pending')apply(s,event);\n return reply(200,{ok:true,data:snapshot(s,member,WRITE_ENABLED)},{insert:true,payload:JSON.stringify(event)});\n}catch(e){return reply(422,{ok:false,error:e.message})}"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000028",
@@ -722,7 +724,9 @@
           "convertFieldsToString": false
         },
         "options": {}
-      }
+      },
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true
     },
     {
       "id": "a1000000-0000-4000-8000-000000000030",
@@ -746,7 +750,8 @@
         "orderByColumn": "id",
         "orderByDirection": "ASC"
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000031",
@@ -759,172 +764,8 @@
       ],
       "parameters": {
         "jsCode": "function model(){\n const fail=(m)=>{throw new Error(m)};\n const str=(v,max=120,required=false)=>{if(typeof v!=='string')fail('Texte invalide');const t=v.trim();if(t.length>max||(required&&!t))fail('Champ texte invalide');return t};\n const num=(v,zero=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v>(1e7)||v<(zero?0:0.000001))fail('Quantité invalide');return Math.round(v*1e6)/1e6};\n const uuid=(v)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))fail('Identifiant invalide');return v.toLowerCase()};\n const round=v=>Math.round(v*1e6)/1e6;\n const integerUnit=a=>a.kind==='equipment'||/^(unit[eé]s?|exemplaires?|pi[eè]ces?)$/i.test(a.unit.trim());\n const checkQuantity=(a,q)=>{if(integerUnit(a)&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité');};\n const key=s=>s.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();\n function apply(s,e){\n  const c=e.command; const action=c.action;\n  if(action==='location_save'){\n   if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');\n   const l=c.location||{},id=uuid(l.id),name=str(l.name,100,true);\n   if([...s.locations.values()].some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))fail('Nom d’emplacement déjà utilisé');\n   s.locations.set(id,{id,name});return {locationId:id,note:name};\n  }\n  if(action==='article_save'){\n   const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);\n   if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');\n   if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');\n   if(typeof a.archived!=='boolean')fail('Statut invalide');\n   if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');\n   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');\n   const next={id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived};\n   checkQuantity(next,next.threshold);\n   const fields=['name','category','variant','unit','owner','kind'];\n   if(!next.archived&&[...s.articles.values()].some(x=>x.id!==id&&!x.archived&&fields.every(k=>key(x[k])===key(next[k]))))fail('Une référence identique existe déjà');\n   s.articles.set(id,next);return {articleId:id,note:next.archived?'Référence archivée':old?'Référence modifiée':'Référence créée'};\n  }\n  if(action==='kit_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);\n   if(!Array.isArray(k.components)||k.components.length<1||k.components.length>50)fail('Composition invalide');\n   const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);const quantity=num(x.quantity);checkQuantity(s.articles.get(articleId),quantity);return {articleId,quantity}});\n   const name=str(k.name,120,true);s.kits.set(id,{id,name,components});return {note:name};\n  }\n  if(!['in','out','loan_in','loan_out','return','adjust','transfer'].includes(action))fail('Action inconnue');\n  const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');\n  const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);\n  checkQuantity(a,q);\n  const locationId=uuid(c.locationId);if(!s.locations.has(locationId))fail('Emplacement inconnu');\n  const current=a.stocks[locationId]||0;\n  if(action==='transfer'){\n   const to=uuid(c.toLocationId);if(to===locationId||!s.locations.has(to))fail('Destination invalide');\n   if(q>current)fail('Stock insuffisant à cet emplacement');\n   a.stocks[locationId]=round(current-q);a.stocks[to]=round((a.stocks[to]||0)+q);\n   return {articleId:id,quantity:q,note,locationId,toLocationId:to,delta:0};\n  }\n  let delta=0,loan=null,close=null;\n  if(action==='in')delta=q;\n  if(action==='out')delta=-q;\n  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-current}\n  if(action==='loan_in'||action==='loan_out'){\n   if(a.kind!=='equipment')fail('Prêt réservé aux équipements');\n   const due=str(c.due||'',10);if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');\n   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note,locationId};delta=action==='loan_out'?-q:q;\n  }\n  if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}\n  if(round(current+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant à cet emplacement ou hors limites');\n  a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);\n  return {articleId:id,quantity:q,note,locationId,delta};\n }\n function replay(rows){\n  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};\n  const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));\n  const rowIds=new Map();\n  for(const row of ordered){\n   const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);\n   let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}\n   if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');\n   e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}\n   const h={id:e.id,action:e.command.action,actor:e.actor,at:e.at,accepted:false};\n   if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}\n   s.history.push(h);s.seen.set(e.id,{event:e,result:h})\n  }return s;\n }\n function snapshot(s,member,writeEnabled){\n  return {locations:[...s.locations.values()],articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};\n }\n return {apply,replay,snapshot,uuid};\n}\nconst {replay,snapshot}=model(),s=replay($input.all().map(x=>x.json)),member=$('Authorize').first().json.member,c=$('Request guard').first().json.command,found=s.seen.get(c.requestId.toLowerCase());\nif(!found||found.event.actor!==member.id)throw new Error('Demande non confirmée ; verrou conservé pour vérification');\nif(c.action==='resolve_pending'){if(!found.result.cancelled)throw new Error('Annulation non confirmée');return [{json:{status:200,body:{ok:true,data:{...snapshot(s,member,true),resolution:'cancelled'}}}}]}\nif(JSON.stringify(found.event.command)!==JSON.stringify(c)||!found.result.accepted)throw new Error('Événement non confirmé après écriture ; verrou conservé');\nreturn [{json:{status:200,body:{ok:true,data:snapshot(s,member,true)}}}];"
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000032",
-      "name": "Export snapshot",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4000,
-        -200
-      ],
-      "parameters": {
-        "jsCode": "function model(){\n const fail=(m)=>{throw new Error(m)};\n const str=(v,max=120,required=false)=>{if(typeof v!=='string')fail('Texte invalide');const t=v.trim();if(t.length>max||(required&&!t))fail('Champ texte invalide');return t};\n const num=(v,zero=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v>(1e7)||v<(zero?0:0.000001))fail('Quantité invalide');return Math.round(v*1e6)/1e6};\n const uuid=(v)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))fail('Identifiant invalide');return v.toLowerCase()};\n const round=v=>Math.round(v*1e6)/1e6;\n const integerUnit=a=>a.kind==='equipment'||/^(unit[eé]s?|exemplaires?|pi[eè]ces?)$/i.test(a.unit.trim());\n const checkQuantity=(a,q)=>{if(integerUnit(a)&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité');};\n const key=s=>s.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();\n function apply(s,e){\n  const c=e.command; const action=c.action;\n  if(action==='location_save'){\n   if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');\n   const l=c.location||{},id=uuid(l.id),name=str(l.name,100,true);\n   if([...s.locations.values()].some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))fail('Nom d’emplacement déjà utilisé');\n   s.locations.set(id,{id,name});return {locationId:id,note:name};\n  }\n  if(action==='article_save'){\n   const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);\n   if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');\n   if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');\n   if(typeof a.archived!=='boolean')fail('Statut invalide');\n   if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');\n   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');\n   const next={id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived};\n   checkQuantity(next,next.threshold);\n   const fields=['name','category','variant','unit','owner','kind'];\n   if(!next.archived&&[...s.articles.values()].some(x=>x.id!==id&&!x.archived&&fields.every(k=>key(x[k])===key(next[k]))))fail('Une référence identique existe déjà');\n   s.articles.set(id,next);return {articleId:id,note:next.archived?'Référence archivée':old?'Référence modifiée':'Référence créée'};\n  }\n  if(action==='kit_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);\n   if(!Array.isArray(k.components)||k.components.length<1||k.components.length>50)fail('Composition invalide');\n   const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);const quantity=num(x.quantity);checkQuantity(s.articles.get(articleId),quantity);return {articleId,quantity}});\n   const name=str(k.name,120,true);s.kits.set(id,{id,name,components});return {note:name};\n  }\n  if(!['in','out','loan_in','loan_out','return','adjust','transfer'].includes(action))fail('Action inconnue');\n  const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');\n  const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);\n  checkQuantity(a,q);\n  const locationId=uuid(c.locationId);if(!s.locations.has(locationId))fail('Emplacement inconnu');\n  const current=a.stocks[locationId]||0;\n  if(action==='transfer'){\n   const to=uuid(c.toLocationId);if(to===locationId||!s.locations.has(to))fail('Destination invalide');\n   if(q>current)fail('Stock insuffisant à cet emplacement');\n   a.stocks[locationId]=round(current-q);a.stocks[to]=round((a.stocks[to]||0)+q);\n   return {articleId:id,quantity:q,note,locationId,toLocationId:to,delta:0};\n  }\n  let delta=0,loan=null,close=null;\n  if(action==='in')delta=q;\n  if(action==='out')delta=-q;\n  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-current}\n  if(action==='loan_in'||action==='loan_out'){\n   if(a.kind!=='equipment')fail('Prêt réservé aux équipements');\n   const due=str(c.due||'',10);if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');\n   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note,locationId};delta=action==='loan_out'?-q:q;\n  }\n  if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}\n  if(round(current+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant à cet emplacement ou hors limites');\n  a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);\n  return {articleId:id,quantity:q,note,locationId,delta};\n }\n function replay(rows){\n  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};\n  const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));\n  const rowIds=new Map();\n  for(const row of ordered){\n   const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);\n   let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}\n   if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');\n   e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}\n   const h={id:e.id,action:e.command.action,actor:e.actor,at:e.at,accepted:false};\n   if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}\n   s.history.push(h);s.seen.set(e.id,{event:e,result:h})\n  }return s;\n }\n function snapshot(s,member,writeEnabled){\n  return {locations:[...s.locations.values()],articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};\n }\n return {apply,replay,snapshot,uuid};\n}\nconst rows=$('Read after append').all().map(i=>i.json);const revision=Math.max(0,...rows.filter(r=>typeof r.payload==='string').map(r=>Number(r.id)));if(!Number.isSafeInteger(revision))throw Error('Révision journal invalide');const s=model().replay(rows),snap=model().snapshot(s,{id:'export',role:'admin'},true);snap.history=s.history;return [{json:{snapshot:snap,revision}}];"
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000033",
-      "name": "Build workbook",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4200,
-        -200
-      ],
-      "parameters": {
-        "jsCode": "function workbook(snapshot){\n const esc=value=>String(value??'').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ufffe\\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&apos;');\n const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships',ct='http://schemas.openxmlformats.org/package/2006/content-types';\n const xml='<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>';\n const byLoc=new Map(snapshot.locations.map(l=>[l.id,l.name])),byArt=new Map(snapshot.articles.map(a=>[a.id,[a.name,a.variant].filter(Boolean).join(' — ')]));\n const loc=id=>byLoc.get(id)||id||'',art=id=>byArt.get(id)||id||'';\n const sheets=[];\n const add=(name,headers,rows,widths)=>sheets.push({name,headers,rows,widths});\n add('Tableau de bord',['Indicateur','Valeur'],[['Actualisation UTC',new Date().toISOString()],['Références actives',snapshot.articles.filter(a=>!a.archived).length],['Stocks faibles',snapshot.articles.filter(a=>!a.archived&&a.stock<=a.threshold).length],['Prêts ouverts',snapshot.loans.filter(l=>l.remaining>0).length],['Emplacements',snapshot.locations.length],['Kits',snapshot.kits.length],['Source','n8n Data Tables — consultation, ne pas modifier']],[38,72]);\n add('Inventaire',['Référence','Article','Catégorie','Variante','Type','Unité','Propriétaire','Total disponible','Seuil','Archivé',...snapshot.locations.map(l=>'Lieu : '+l.name)],snapshot.articles.map(a=>[a.id,a.name,a.category,a.variant,a.kind,a.unit,a.owner,a.stock,a.threshold,a.archived?'Oui':'Non',...snapshot.locations.map(l=>a.stocks[l.id]||0)]),[38,30,22,25,17,14,25,18,14,14,...snapshot.locations.map(()=>24)]);\n add('Mouvements',['Date UTC','ID','Action','Article','Quantité','Départ / lieu','Destination','Auteur','Note','Statut'],snapshot.history.map(h=>[h.at,h.id,h.action,art(h.articleId),h.quantity??'',loc(h.locationId),loc(h.toLocationId),h.actor,h.note||'',h.accepted?'Accepté':h.error||'Rejeté']),[28,38,20,30,16,25,25,22,45,30]);\n add('Prêts',['ID','Article','Type','Personne','Quantité','Restant','Échéance','Emplacement initial','Note'],snapshot.loans.map(l=>[l.id,art(l.articleId),l.direction==='out'?'Prêt':'Emprunt',l.person,l.quantity,l.remaining,l.due,loc(l.locationId),l.note]),[38,30,16,25,14,14,18,27,45]);\n add('Kits',['Kit','Composant','Quantité requise','Kits réalisables (global)'],snapshot.kits.flatMap(k=>k.components.map(c=>[k.name,art(c.articleId),c.quantity,k.available])),[30,30,24,28]);\n add('Emplacements',['Identifiant','Nom'],snapshot.locations.map(l=>[l.id,l.name]),[38,40]);\n const col=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s};\n const files={};\n files['[Content_Types].xml']=xml+`<Types xmlns=\"${ct}\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>${sheets.map((_,i)=>`<Override PartName=\"/xl/worksheets/sheet${i+1}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>`).join('')}</Types>`;\n files['_rels/.rels']=xml+`<Relationships xmlns=\"${pkg}\"><Relationship Id=\"rId1\" Type=\"${rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>`;\n files['xl/workbook.xml']=xml+`<workbook xmlns=\"${ns}\" xmlns:r=\"${rel}\"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name=\"${esc(s.name)}\" sheetId=\"${i+1}\" r:id=\"rId${i+1}\"/>`).join('')}</sheets></workbook>`;\n files['xl/_rels/workbook.xml.rels']=xml+`<Relationships xmlns=\"${pkg}\">${sheets.map((_,i)=>`<Relationship Id=\"rId${i+1}\" Type=\"${rel}/worksheet\" Target=\"worksheets/sheet${i+1}.xml\"/>`).join('')}<Relationship Id=\"rId${sheets.length+1}\" Type=\"${rel}/styles\" Target=\"styles.xml\"/></Relationships>`;\n files['xl/styles.xml']=xml+`<styleSheet xmlns=\"${ns}\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><color rgb=\"FFFFFFFF\"/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFC51E3A\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFF4F0\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyAlignment=\"1\"><alignment vertical=\"center\" wrapText=\"1\"/></xf><xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>`;\n for(let i=0;i<sheets.length;i++){\n  const s=sheets[i],data=[s.headers,...s.rows];\n  if(s.headers.length>16384||data.length>1048576)throw Error('Classeur hors limites Excel');\n  const end=col(s.headers.length-1)+data.length;\n  const rows=data.map((row,j)=>`<row r=\"${j+1}\"${j===0?' ht=\"28\" customHeight=\"1\"':''}>${row.map((v,k)=>{\n   const p=col(k)+(j+1),style=j===0?1:j%2===1?2:0;\n   return typeof v==='number'&&Number.isFinite(v)?`<c r=\"${p}\" s=\"${style}\" t=\"n\"><v>${v}</v></c>`:`<c r=\"${p}\" s=\"${style}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${esc(String(v??'').slice(0,32767))}</t></is></c>`;\n  }).join('')}</row>`).join('');\n  files[`xl/worksheets/sheet${i+1}.xml`]=xml+`<worksheet xmlns=\"${ns}\"><dimension ref=\"A1:${end}\"/><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/><selection pane=\"bottomLeft\" activeCell=\"A2\" sqref=\"A2\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols>${s.headers.map((_,j)=>`<col min=\"${j+1}\" max=\"${j+1}\" width=\"${s.widths[j]||20}\" customWidth=\"1\"/>`).join('')}</cols><sheetData>${rows}</sheetData><autoFilter ref=\"A1:${end}\"/></worksheet>`;\n }\n // ZIP stored method (0), CRC32, local and central records, UTF-8 filenames.\n const table=Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});\n const crc=b=>{let c=0xffffffff;for(const x of b)c=(c>>>8)^table[(c^x)&255];return(c^0xffffffff)>>>0};\n const local=[],central=[];let offset=0,centralSize=0;\n for(const [name,value] of Object.entries(files)){\n  const n=Buffer.from(name,'utf8'),d=Buffer.from(value,'utf8'),checksum=crc(d);\n  const a=Buffer.alloc(30);a.writeUInt32LE(0x04034b50,0);a.writeUInt16LE(20,4);a.writeUInt16LE(0x800,6);a.writeUInt16LE(33,12);a.writeUInt32LE(checksum,14);a.writeUInt32LE(d.length,18);a.writeUInt32LE(d.length,22);a.writeUInt16LE(n.length,26);\n  const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(0x800,8);c.writeUInt16LE(33,14);c.writeUInt32LE(checksum,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);\n  local.push(a,n,d);central.push(c,n);offset+=a.length+n.length+d.length;centralSize+=c.length+n.length;\n }\n const end=Buffer.alloc(22),count=Object.keys(files).length;end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(count,8);end.writeUInt16LE(count,10);end.writeUInt32LE(centralSize,12);end.writeUInt32LE(offset,16);\n return Buffer.concat([...local,...central,end]);\n}\nconst buffer=workbook($input.first().json.snapshot),fileName='inventaire-materiel.xlsx';return [{json:{fileName,totalSize:buffer.length,base64:buffer.toString('base64')}}];"
       },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000034",
-      "name": "Upload configuration",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4400,
-        -200
-      ],
-      "parameters": {
-        "jsCode": "const cfg=$('Sync settings').first().json,item=$input.first();\nif(!cfg.enabled||!/^\\d+$/.test(cfg.driveId)||!/^\\d+$/.test(cfg.directoryId)||!item.binary?.data)return [{json:{skip:true}}];\nconst b=$('Build workbook').first().json;if(!Number.isSafeInteger(b.totalSize)||b.totalSize<1)throw Error('Taille fichier invalide');\nreturn [{json:{fileName:b.fileName,totalSize:b.totalSize,driveId:cfg.driveId,directoryId:cfg.directoryId,skip:false},binary:item.binary}];"
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000035",
-      "name": "Upload ready?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        4600,
-        -200
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "b1000000-0000-4000-8000-000000000035",
-              "leftValue": "={{ $json.skip === false && !!$binary?.data }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000036",
-      "name": "Upload to kDrive",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        4800,
-        -300
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "={{ 'https://api.infomaniak.com/3/drive/' + $json.driveId + '/upload' }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "directory_id",
-              "value": "={{ $json.directoryId }}"
-            },
-            {
-              "name": "file_name",
-              "value": "={{ $json.fileName }}"
-            },
-            {
-              "name": "total_size",
-              "value": "={{ String($json.totalSize) }}"
-            },
-            {
-              "name": "conflict",
-              "value": "version"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "binaryData",
-        "inputDataFieldName": "data",
-        "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true,
-              "responseFormat": "json"
-            }
-          },
-          "redirect": {
-            "redirect": {
-              "followRedirects": false
-            }
-          }
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/octet-stream"
-            }
-          ]
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000037",
-      "name": "Sync result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5000,
-        -300
-      ],
-      "parameters": {
-        "jsCode": "function classifyUpload(r){\n const status=Number(r.statusCode);\n if(Number.isInteger(status)&&status>=200&&status<300&&r.body?.result==='success')return 'ok';\n if(Number.isInteger(status)&&status>=400&&status<500&&status!==408&&status!==409&&status!==425)return 'failed';\n return 'uncertain';\n}\nconst r=$input.first().json,reply=$('Confirm persisted').first().json;reply.body.data.syncStatus=classifyUpload(r);return [{json:reply}];"
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000038",
-      "name": "Sync skipped",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        4800,
-        0
-      ],
-      "parameters": {
-        "jsCode": "const reply=$('Confirm persisted').first().json;reply.body.data.syncStatus='pending';return [{json:reply}];"
-      }
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000040",
@@ -936,8 +777,9 @@
         100
       ],
       "parameters": {
-        "jsCode": "if($json.released!==true)throw new Error('Verrou non libéré : vérifier avant toute nouvelle écriture');let r;for(const name of ['Sync result','Sync skipped','Sync disabled','Confirm persisted','Evaluate command']){try{const n=$(name);if(n.isExecuted){r=n.first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok){if($('Record synced revision').isExecuted&&$('Record synced revision').first().json.error)r.body.data.syncStatus='pending';if(!r.body.data.syncStatus)r.body.data.syncStatus='pending'}return [{json:r}];"
-      }
+        "jsCode": "if($json.released!==true)throw Error('Verrou métier non libéré');let r;for(const name of ['Before append failed','Confirm persisted','Evaluate command']){try{if($(name).isExecuted){r=$(name).first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok)r.body.data.syncStatus='independent';return [{json:r}];"
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000001",
@@ -967,132 +809,6 @@
           }
         }
       }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000602",
-      "name": "Sync succeeded?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        5080,
-        -300
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "a1000000-0000-4000-8000-000000000601",
-              "leftValue": "={{ $json.body.data.syncStatus === 'ok' }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000603",
-      "name": "Record synced revision",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1,
-      "position": [
-        5280,
-        -300
-      ],
-      "parameters": {
-        "resource": "row",
-        "operation": "upsert",
-        "dataTableId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "REPLACE_SYNC_TABLE_ID"
-        },
-        "matchType": "allConditions",
-        "filters": {
-          "conditions": [
-            {
-              "keyName": "scope",
-              "condition": "eq",
-              "keyValue": "inventory"
-            }
-          ]
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "scope": "inventory",
-            "revision": "={{ $('Export snapshot').first().json.revision }}",
-            "synced_at": "={{ new Date().toISOString() }}"
-          },
-          "matchingColumns": [],
-          "schema": [
-            {
-              "id": "scope",
-              "displayName": "scope",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "revision",
-              "displayName": "revision",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "number",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "synced_at",
-              "displayName": "synced_at",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            }
-          ],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": false
-        },
-        "options": {}
-      },
-      "alwaysOutputData": true,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000901",
-      "name": "Convert workbook to file",
-      "type": "n8n-nodes-base.convertToFile",
-      "typeVersion": 1.1,
-      "position": [
-        4320,
-        -80
-      ],
-      "parameters": {
-        "operation": "toBinary",
-        "sourceProperty": "base64",
-        "binaryPropertyName": "data",
-        "options": {
-          "fileName": "inventaire-materiel.xlsx",
-          "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
-      },
-      "onError": "continueRegularOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000000904",
@@ -1142,87 +858,6 @@
       }
     },
     {
-      "id": "a1000000-0000-4000-8000-000000000907",
-      "name": "Resolution only?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        3980,
-        20
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "a1000000-0000-4000-8000-000000000906",
-              "leftValue": "={{ !!$json.body.data.resolution }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000909",
-      "name": "Upload uncertain?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        5120,
-        -520
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "a1000000-0000-4000-8000-000000000908",
-              "leftValue": "={{ $json.body.data.syncStatus === 'uncertain' }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000000910",
-      "name": "Uncertain upload response",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5320,
-        -620
-      ],
-      "parameters": {
-        "jsCode": "const r=$input.first().json;r.body.data.syncStatus='uncertain';return [{json:r}];"
-      }
-    },
-    {
       "id": "a1000000-0000-4000-8000-000000001201",
       "name": "Read lock row",
       "type": "n8n-nodes-base.dataTable",
@@ -1251,7 +886,8 @@
         },
         "returnAll": true
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001202",
@@ -1264,7 +900,8 @@
       ],
       "parameters": {
         "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nif(rows.length!==1||!Number.isSafeInteger(Number(rows[0].id))||Number(rows[0].id)<1||typeof rows[0].owner!=='string'||!rows[0].owner)throw Error('mat_control : exactement une ligne scope=write est requise');\nreturn [{json:{lockId:Number(rows[0].id)}}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001203",
@@ -1335,7 +972,8 @@
         },
         "options": {}
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001204",
@@ -1348,7 +986,8 @@
       ],
       "parameters": {
         "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nconst owner='execution:'+String($execution.id);\nreturn [{json:{acquired:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner===owner}}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001205",
@@ -1419,7 +1058,8 @@
         },
         "options": {}
       },
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001206",
@@ -1432,7 +1072,8 @@
       ],
       "parameters": {
         "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nreturn [{json:{released:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner==='FREE'}}];"
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a1000000-0000-4000-8000-000000001207",
@@ -1532,63 +1173,42 @@
       }
     },
     {
-      "id": "a1000000-0000-4000-8000-000000001401",
-      "name": "Sync settings",
+      "id": "a1100000-0000-4000-8000-000000000001",
+      "name": "Before append failed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3950,
-        -370
+        3300,
+        560
       ],
       "parameters": {
-        "jsCode": "const ENABLE_UPLOAD=false; // Optional kDrive integration. Enable only after private test.\nconst DRIVE_ID='REPLACE_DRIVE_ID', DIRECTORY_ID='REPLACE_DIRECTORY_ID';\nreturn [{json:{enabled:ENABLE_UPLOAD,driveId:DRIVE_ID,directoryId:DIRECTORY_ID}}];"
+        "jsCode": "return [{json:{status:503,body:{ok:false,error:'Écriture non effectuée : journal indisponible. Réessayez.'}}}];"
       }
     },
     {
-      "id": "a1000000-0000-4000-8000-000000001403",
-      "name": "Sync enabled?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        4150,
-        -370
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "a1000000-0000-4000-8000-000000001402",
-              "leftValue": "={{ $json.enabled === true }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "a1000000-0000-4000-8000-000000001404",
-      "name": "Sync disabled",
+      "id": "a1100000-0000-4000-8000-000000000002",
+      "name": "Write uncertain",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4350,
-        -520
+        5200,
+        520
       ],
       "parameters": {
-        "jsCode": "const reply=$('Confirm persisted').first().json;reply.body.data.syncStatus='disabled';return [{json:reply}];"
+        "jsCode": "return [{json:{status:500,body:{ok:false,error:'Enregistrement ou verrou non confirmé. Ne créez pas de nouvelle demande ; contactez un administrateur.'}}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000003",
+      "name": "Lock configuration failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        660
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:503,body:{ok:false,error:'Verrou mal configuré ou indisponible. Contactez un administrateur.'}}}];"
       }
     }
   ],
@@ -1881,6 +1501,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1921,6 +1548,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1929,6 +1563,13 @@
         [
           {
             "node": "Append event?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
             "type": "main",
             "index": 0
           }
@@ -1961,6 +1602,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1972,6 +1620,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1979,91 +1634,14 @@
       "main": [
         [
           {
-            "node": "Resolution only?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Export snapshot": {
-      "main": [
-        [
-          {
-            "node": "Build workbook",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Build workbook": {
-      "main": [
-        [
-          {
-            "node": "Convert workbook to file",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload configuration": {
-      "main": [
-        [
-          {
-            "node": "Upload ready?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload ready?": {
-      "main": [
-        [
-          {
-            "node": "Upload to kDrive",
+            "node": "Release write lock",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Sync skipped",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload to kDrive": {
-      "main": [
-        [
-          {
-            "node": "Sync result",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Sync result": {
-      "main": [
-        [
-          {
-            "node": "Upload uncertain?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Sync skipped": {
-      "main": [
-        [
-          {
-            "node": "Release write lock",
+            "node": "Write uncertain",
             "type": "main",
             "index": 0
           }
@@ -2078,6 +1656,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -2089,43 +1674,10 @@
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "Sync succeeded?": {
-      "main": [
-        [
-          {
-            "node": "Record synced revision",
-            "type": "main",
-            "index": 0
-          }
         ],
         [
           {
-            "node": "Release write lock",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Record synced revision": {
-      "main": [
-        [
-          {
-            "node": "Release write lock",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Convert workbook to file": {
-      "main": [
-        [
-          {
-            "node": "Upload configuration",
+            "node": "Write uncertain",
             "type": "main",
             "index": 0
           }
@@ -2172,58 +1724,18 @@
         ]
       ]
     },
-    "Resolution only?": {
-      "main": [
-        [
-          {
-            "node": "Release write lock",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Sync settings",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload uncertain?": {
-      "main": [
-        [
-          {
-            "node": "Uncertain upload response",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Sync succeeded?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Uncertain upload response": {
-      "main": [
-        [
-          {
-            "node": "Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Read lock row": {
       "main": [
         [
           {
             "node": "Validate lock row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lock configuration failed",
             "type": "main",
             "index": 0
           }
@@ -2238,6 +1750,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Lock configuration failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -2249,6 +1768,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -2257,6 +1783,13 @@
         [
           {
             "node": "Final write response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
             "type": "main",
             "index": 0
           }
@@ -2285,40 +1818,33 @@
         ]
       ]
     },
-    "Sync settings": {
-      "main": [
-        [
-          {
-            "node": "Sync enabled?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Sync enabled?": {
-      "main": [
-        [
-          {
-            "node": "Export snapshot",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Sync disabled",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Sync disabled": {
+    "Before append failed": {
       "main": [
         [
           {
             "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write uncertain": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock configuration failed": {
+      "main": [
+        [
+          {
+            "node": "Response",
             "type": "main",
             "index": 0
           }

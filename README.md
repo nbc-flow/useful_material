@@ -9,3 +9,6 @@ Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Le pipeline Pa
 ## Fonctionnalités
 
 Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement), inventaire par lieu, transferts, prêts/retours, kits, historique et export XLSX à six onglets. Quatre workflows, six Data Tables. Catalogue vide. Les écritures et uploads kDrive sont désactivés dans les JSON jusqu'à recette réelle. Aucun token ni donnée privée dans GitHub.
+
+## V1.1
+[Migration et recette](docs/migration-v1.1.md) : écritures et export séparés, deux verrous, marqueur permanent, supervision MAT-06 facultative.
