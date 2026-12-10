@@ -13,3 +13,6 @@ Le verrou SQL et le budget login SQL ont été supprimés. mat_control contient 
 - Data Tables limitées en taille ; surveiller capacité, durées et sauvegardes. Pas de gestion par numéro de série ni réservation de kits.
 - kDrive facultatif ; droits, versionnement et réponse réelle à vérifier. En cas de réponse ambiguë, verrou conservé.
 - Ne pas considérer une publication Pages comme une mise en production backend. Tester les workflows importés et les protections du proxy. Voir [deployment.md](deployment.md).
+
+## V1.1
+L'export n'est plus dans MAT-01. MAT-03 utilise scope=sync, marqueur mis à jour sans Upsert. MAT-06 signale sans corriger automatiquement. Voir [migration](migration-v1.1.md). Les limites de concurrence et d'arrêt brutal restent applicables.

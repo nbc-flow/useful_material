@@ -46,13 +46,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 });
 
 test('binaire via Convert to File, tri explicite du journal et limitation login',()=>{
- for(const file of names.slice(0,3)){const w=load(file);const conv=w.nodes.find(n=>n.name==='Convert workbook to file');assert.equal(conv.parameters.operation,'toBinary');assert.equal(conv.parameters.sourceProperty,'base64');for(const n of w.nodes.filter(n=>n.type.endsWith('.dataTable')&&n.parameters.operation==='get'&&n.parameters.dataTableId.value.includes('JOURNAL')))assert.equal(n.parameters.orderByColumn,'id')}
- const api=load(names[0]);assert.match(api.nodes.find(n=>n.name==='Login budget').parameters.jsCode,/length<=5/);assert(api.connections['Upload uncertain?'].main[0].some(e=>e.node==='Uncertain upload response'));
+ for(const file of names.slice(1,3)){const w=load(file);const conv=w.nodes.find(n=>n.name==='Convert workbook to file');assert.equal(conv.parameters.operation,'toBinary');assert.equal(conv.parameters.sourceProperty,'base64');for(const n of w.nodes.filter(n=>n.type.endsWith('.dataTable')&&n.parameters.operation==='get'&&n.parameters.dataTableId.value.includes('JOURNAL')))assert.equal(n.parameters.orderByColumn,'id')}
+ const api=load(names[0]);assert.match(api.nodes.find(n=>n.name==='Login budget').parameters.jsCode,/length<=5/);assert(!api.nodes.some(n=>n.name==='Upload to kDrive'));
 });
 test('classification prudente des uploads',async()=>{
- const api=load(names[0]),src=api.nodes.find(n=>n.name==='Sync result').parameters.jsCode;
+ const api=load(names[2]),src=api.nodes.find(n=>n.name==='Sync result').parameters.jsCode;
  const fn=new AsyncFunction('$input','$',src);
- const run=async r=>(await fn({first:()=>({json:r})},()=>({first:()=>({json:{body:{data:{}}}})})))[0].json.body.data.syncStatus;
+ const run=async r=>(await fn({first:()=>({json:r})},()=>({first:()=>({json:{body:{data:{}}}})})))[0].json.result;
  assert.equal(await run({statusCode:200,body:{result:'success'}}),'ok');
  assert.equal(await run({statusCode:403,body:{result:'error'}}),'failed');
  assert.equal(await run({statusCode:500}),'uncertain');
@@ -104,7 +104,7 @@ test('verrou Data Table conditionnel : seul le propriétaire confirmé peut écr
   assert.equal(ac.parameters.filters.conditions[2].keyValue,'FREE');
   assert.equal(re.parameters.filters.conditions[2].keyValue,"={{ 'execution:' + String($execution.id) }}");
   const val=new AsyncFunction('$input',get('Validate lock row').parameters.jsCode);
-  const own={id:1,scope:'write',owner:'FREE'};
+  const own={id:1,scope:file===names[0]?'write':'sync',owner:'FREE'};
   assert.equal((await val({all:()=>[{json:own}]}))[0].json.lockId,1);
   await assert.rejects(()=>val({all:()=>[{json:own},{json:{...own,id:2}}]}),/exactement une ligne/);
   const run=async(name,rows)=>(await new AsyncFunction('$input','$','$execution',get(name).parameters.jsCode)({all:()=>rows.map(json=>({json}))},()=>({first:()=>({json:{lockId:1}})}),{id:'42'}))[0].json;
@@ -126,9 +126,22 @@ test('budget login Data Tables : limites et confirmation de la tentative',async(
  await assert.rejects(()=>run([]),/non confirmée/);
 });
 
-test('kDrive facultatif : export ignoré quand désactivé',()=>{
- const api=load(names[0]);
- assert.match(api.nodes.find(n=>n.name==='Sync settings').parameters.jsCode,/const ENABLE_UPLOAD=false/);
- assert.equal(api.connections['Sync enabled?'].main[1][0].node,'Sync disabled');
- assert.equal(api.connections['Sync disabled'].main[0][0].node,'Release write lock');
+
+test('sync isolée et marqueur unique, erreurs certaines libèrent le verrou',async()=>{
+ const api=load(names[0]),s=load(names[2]),get=n=>s.nodes.find(x=>x.name===n);
+ assert(!api.nodes.some(n=>n.type.endsWith('.httpRequest')||n.name==='Build workbook'));
+ assert.equal(api.connections['Confirm persisted'].main[0][0].node,'Release write lock');
+ assert.equal(get('Acquire write lock').parameters.filters.conditions.find(c=>c.keyName==='scope').keyValue,'sync');
+ assert.equal(get('Record synced revision').parameters.operation,'update');
+ assert.deepEqual(get('Record synced revision').parameters.filters.conditions.map(c=>c.keyName),['id','scope']);
+ assert.equal(s.connections['Safe sync failure'].main[0][0].node,'Release write lock');
+ assert.equal(s.connections['Upload uncertain?'].main[0][0].node,'Hold lock for review');
+ const fn=new AsyncFunction('$input','$',get('Needs sync').parameters.jsCode);
+ const run=async rows=>(await fn({all:()=>rows.map(json=>({json}))},name=>name==='Read journal'?{all:()=>[{json:{id:5,payload:'x'}}]}:{isExecuted:false}))[0].json;
+ const row={id:1,scope:'inventory',revision:4};
+ assert.equal((await run([row])).needed,true);assert.equal((await run([{...row,revision:5}])).needed,false);
+ assert.equal((await run([])).needed,false);assert.equal((await run([row,{...row,id:2}])).stateError,'État sync absent ou dupliqué');
 });
+test('health check non destructif',()=>{const w=load('MAT-06-health.json');assert(w.nodes.filter(n=>n.type.endsWith('.dataTable')).every(n=>n.parameters.operation==='get'));});
+
+test('lecture unique du marqueur malgré plusieurs événements',()=>{const w=load(names[2]);assert.equal(w.nodes.find(n=>n.name==='Read sync state').executeOnce,true);const h=load('MAT-06-health.json');assert.equal(h.nodes.find(n=>n.name==='Read sync').executeOnce,true);assert.equal(h.nodes.find(n=>n.name==='Read journal').executeOnce,true)});
