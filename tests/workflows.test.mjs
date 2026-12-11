@@ -12,7 +12,7 @@ const dir=new URL('../n8n/',import.meta.url),load=p=>JSON.parse(readFileSync(new
 const modelSource=readFileSync(new URL('../backend/model.mjs',import.meta.url),'utf8').replace(/\nexport \{ model \};\s*$/,'');
 const wbSource=readFileSync(new URL('../backend/workbook.mjs',import.meta.url),'utf8').replace(/\nexport \{ workbook \};\s*$/,'');
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-const names=['MAT-01-api.json','MAT-02-export.json','MAT-03-kdrive-upload.json','MAT-04-session-cleanup.json'];
+const names=['MAT-01-api.json','MAT-02-export.json','MAT-03-kdrive-upload.json','MAT-04-session-cleanup.json','MAT-05-create-member.json','MAT-06-health.json'];
 test('workflows : syntaxe, graphes, modules embarqués identiques',()=>{
  for(const file of names){const w=load(file);assert.equal(w.active,false);const ns=new Set(w.nodes.map(n=>n.name));for(const [name,c] of Object.entries(w.connections)){assert(ns.has(name));for(const e of c.main.flat())assert(ns.has(e.node))}
  for(const n of w.nodes.filter(n=>n.type.endsWith('.code'))){const c=n.parameters.jsCode;new AsyncFunction('$input','$','$json','$binary','require','Buffer',c);if(c.includes('function model()'))assert(c.includes(modelSource));if(n.name==='Build workbook')assert(c.includes(wbSource))}
@@ -69,13 +69,13 @@ test('requête canonique : seules les données métier sont conservées',async()
 });
 test('résolution d’une écriture incertaine : annulation et refus de commit tardif',async()=>{
  const w=load(names[0]),get=name=>w.nodes.find(n=>n.name===name).parameters.jsCode;
- const evaluate=new AsyncFunction('$input','$',get('Evaluate command').replace('const WRITE_ENABLED=false','const WRITE_ENABLED=true'));
+ const evaluate=new AsyncFunction('$input','$',get('Evaluate command'));
  const confirm=new AsyncFunction('$input','$',get('Confirm persisted'));
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),requestId=id(20),member={id:'test',role:'member'};
  const row=(n,command)=>({id:n,payload:JSON.stringify({id:id(n+100),actor:'test',role:'admin',at:'2026-01-01T00:00:00Z',command})});
  const rows=[row(1,{action:'location_save',location:{id:id(2),name:'A'}}),row(2,{action:'article_save',article:{id:id(1),name:'Test',category:'Test',kind:'equipment',unit:'unité',threshold:0,archived:false}})];
  const command={action:'in',requestId,articleId:id(1),locationId:id(2),quantity:4};
- const run=async(fn,cmd,rs,who=member)=>(await fn({all:()=>rs.map(json=>({json}))},name=>({first:()=>({json:name==='Authorize'?{member:who}:{command:cmd}})})))[0].json;
+ const run=async(fn,cmd,rs,who=member)=>(await fn({all:()=>rs.map(json=>({json}))},name=>({first:()=>({json:name==='Authorize'?{member:who}:name==='Validate app settings'?{writeEnabled:true,syncEnabled:false}:{command:cmd}})})))[0].json;
  const cancel={action:'resolve_pending',requestId};const p=await run(evaluate,cancel,rows);assert.equal(p.insert,true);
  const cancelled=[...rows,{id:3,payload:p.payload}];const c=await run(confirm,cancel,cancelled);assert.equal(c.body.data.resolution,'cancelled');assert.equal(c.body.data.articles[0].stock,0);
  assert.equal((await run(evaluate,command,cancelled)).status,409);
@@ -145,3 +145,5 @@ test('sync isolée et marqueur unique, erreurs certaines libèrent le verrou',as
 test('health check non destructif',()=>{const w=load('MAT-06-health.json');assert(w.nodes.filter(n=>n.type.endsWith('.dataTable')).every(n=>n.parameters.operation==='get'));});
 
 test('lecture unique du marqueur malgré plusieurs événements',()=>{const w=load(names[2]);assert.equal(w.nodes.find(n=>n.name==='Read sync state').executeOnce,true);const h=load('MAT-06-health.json');assert.equal(h.nodes.find(n=>n.name==='Read sync').executeOnce,true);assert.equal(h.nodes.find(n=>n.name==='Read journal').executeOnce,true)});
+
+test('workflow de secours sans webhook public, verrou métier et écriture vérifiée',()=>{const w=load('MAT-05-create-member.json');assert(!w.nodes.some(n=>n.type.endsWith('.webhook')));assert.equal(w.connections['Confirm account write'].main[0][0].node,'Release write lock');assert.equal(w.nodes.find(n=>n.name==='Acquire write lock').parameters.filters.conditions.find(c=>c.keyName==='scope').keyValue,'write')});

@@ -1,0 +1,272 @@
+{
+  "name": "MAT-06 - Health check v1.1",
+  "nodes": [
+    {
+      "id": "a1100000-0000-4000-8000-000000000009",
+      "name": "Manual check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000010",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000011",
+      "name": "Health settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* @SETTINGS@ */\nconst cfg=readSettings($input.all().map(i=>i.json));return [{json:{checkSync:cfg.syncEnabled,maxWriteAgeMs:cfg.maxWriteAgeMs,maxSyncAgeMs:cfg.maxSyncAgeMs,maxLagMs:cfg.maxLagMs}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000012",
+      "name": "Read control",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000013",
+      "name": "Read sync",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SYNC_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000014",
+      "name": "Read journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000015",
+      "name": "Check health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */\nconst cfg=$('Health settings').first().json,now=Date.now(),issues=[],controls=$('Read control').all().map(i=>i.json);\nfor(const [scope,maxAge] of [['write',cfg.maxWriteAgeMs],['sync',cfg.maxSyncAgeMs]]){const rs=controls.filter(r=>r.scope===scope);if(rs.length!==1){issues.push('lock-'+scope+'-count');continue}const r=rs[0];if(r.owner==='FREE')continue;const t=Date.parse(r.acquired_at||'');if(!/^execution:.+$/.test(r.owner||'')||!Number.isFinite(t)||t>now+60000||now-t>maxAge)issues.push('lock-'+scope+'-stale')}\ntry{const state=model().replay($input.all().map(i=>i.json));if(state.history.some(h=>!h.accepted&&!h.cancelled))issues.push('journal-rejected-events');if(model().snapshot(state,{id:'health',role:'admin'},false).articles.some(a=>a.needsReconciliation))issues.push('borrowed-reconciliation-required')}catch{issues.push('journal-invalid')}\nconst rows=$input.all().map(i=>i.json).filter(r=>typeof r.payload==='string'),ids=rows.map(r=>Number(r.id));if(ids.some(id=>!Number.isSafeInteger(id)||id<1))issues.push('journal-id-invalid');const revision=ids.reduce((a,b)=>Math.max(a,b),0),sync=$('Read sync').all().map(i=>i.json).filter(r=>r.scope==='inventory');\nif(cfg.checkSync){if(sync.length!==1)issues.push('sync-marker-count');else{const r=sync[0];if(!Number.isSafeInteger(r.revision)||r.revision< -1||r.revision>revision)issues.push('sync-revision-invalid');else if(r.revision!==revision){const oldest=rows.filter(x=>Number(x.id)>r.revision).map(x=>Date.parse(x.createdAt||'')).filter(Number.isFinite).reduce((a,b)=>Math.min(a,b),Infinity);if(!Number.isFinite(oldest)||now-oldest>cfg.maxLagMs)issues.push('sync-lag')}}}\nreturn [{json:{ok:issues.length===0,issues,revision,checkedAt:new Date(now).toISOString()}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000016",
+      "name": "Report health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "if(!$json.ok)throw Error('Useful Material : '+$json.issues.join(', '));return $input.all();"
+      }
+    },
+    {
+      "id": "a2300000-0000-4000-8000-000000003003",
+      "name": "Read app settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SETTINGS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "app"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Manual check": {
+      "main": [
+        [
+          {
+            "node": "Read app settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Read app settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health settings": {
+      "main": [
+        [
+          {
+            "node": "Read control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read control": {
+      "main": [
+        [
+          {
+            "node": "Read sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sync": {
+      "main": [
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal": {
+      "main": [
+        [
+          {
+            "node": "Check health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check health": {
+      "main": [
+        [
+          {
+            "node": "Report health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read app settings": {
+      "main": [
+        [
+          {
+            "node": "Health settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}

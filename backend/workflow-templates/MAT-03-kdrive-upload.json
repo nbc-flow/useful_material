@@ -1,0 +1,1338 @@
+{
+  "name": "MAT-03 - Synchronisation kDrive v1.1",
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000045",
+      "name": "Manual sync",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000047",
+      "name": "Lock acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000047",
+              "leftValue": "={{ $json.acquired === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000048",
+      "name": "Busy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{ok:false,error:'Verrou occupé'}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000049",
+      "name": "Read journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        600,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000050",
+      "name": "Export snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */\nconst rows=$('Read journal').all().map(i=>i.json);const revision=Math.max(0,...rows.filter(r=>typeof r.payload==='string').map(r=>Number(r.id)));if(!Number.isSafeInteger(revision))throw Error('Révision journal invalide');const s=model().replay(rows),snap=model().snapshot(s,{id:'export',role:'admin'},false);snap.history=s.history;return [{json:{snapshot:snap,revision}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000051",
+      "name": "Build workbook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "/* @WORKBOOK@ */\nconst buffer=workbook($input.first().json.snapshot),fileName='inventaire-materiel.xlsx';return [{json:{fileName,totalSize:buffer.length,base64:buffer.toString('base64')}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000052",
+      "name": "Upload configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "const cfg=$('Sync settings').first().json,item=$input.first();if(!cfg.enabled||!cfg.valid||!item.binary?.data)return [{json:{skip:true}}];const b=$('Build workbook').first().json;if(!Number.isSafeInteger(b.totalSize)||b.totalSize<1)throw Error('Taille fichier invalide');return [{json:{fileName:b.fileName,totalSize:b.totalSize,driveId:cfg.driveId,directoryId:cfg.directoryId,skip:false},binary:item.binary}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000053",
+      "name": "Upload ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2040,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000053",
+              "leftValue": "={{ $json.skip === false && !!$binary?.data }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000054",
+      "name": "Upload to kDrive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        -380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.infomaniak.com/3/drive/' + $json.driveId + '/upload' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "directory_id",
+              "value": "={{ $json.directoryId }}"
+            },
+            {
+              "name": "file_name",
+              "value": "={{ $json.fileName }}"
+            },
+            {
+              "name": "total_size",
+              "value": "={{ String($json.totalSize) }}"
+            },
+            {
+              "name": "conflict",
+              "value": "version"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000055",
+      "name": "Sync result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        -380
+      ],
+      "parameters": {
+        "jsCode": "const r=$input.first().json,status=Number(r.statusCode);const result=Number.isInteger(status)&&status>=200&&status<300&&r.body?.result==='success'?'ok':Number.isInteger(status)&&status>=400&&status<500&&![408,409,425].includes(status)?'failed':'uncertain';return [{json:{ok:result==='ok',result}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000056",
+      "name": "Sync skipped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        20
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{ok:false,result:'binary-missing'}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000058",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3240,
+        40
+      ],
+      "parameters": {
+        "jsCode": "if($json.released!==true)throw Error('Verrou sync non libéré');for(const n of ['Safe sync failure','Verify marker','Sync skipped','Already synced','Sync result']){if($(n).isExecuted){const r=$(n).first().json;if(!r.ok)throw Error('Synchronisation : '+(r.error||r.result));return [{json:r}]}}throw Error('Résultat sync absent');"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000604",
+      "name": "Retry every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000605",
+      "name": "Read sync state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SYNC_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "inventory"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000606",
+      "name": "Needs sync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "const records=$input.all().map(i=>i.json).filter(r=>r.scope==='inventory'),rows=$('Read journal').all().map(i=>i.json),ids=rows.filter(r=>typeof r.payload==='string').map(r=>Number(r.id)),revision=ids.reduce((max,id)=>Math.max(max,id),0);const invalid=error=>[{json:{needed:false,stateError:error}}];if(ids.some(id=>!Number.isSafeInteger(id)||id<1)||!Number.isSafeInteger(revision))return invalid('Révision journal invalide');if(records.length!==1)return invalid('État sync absent ou dupliqué');const r=records[0],syncId=Number(r.id);if(!Number.isSafeInteger(syncId)||syncId<1||!Number.isSafeInteger(r.revision)||r.revision< -1||r.revision>revision)return invalid('Marqueur de synchronisation invalide');return [{json:{needed:r.revision!==revision||$('Manual sync').isExecuted,revision,syncId}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000608",
+      "name": "Needs sync?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-000000000607",
+              "leftValue": "={{ $json.needed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000609",
+      "name": "Already synced",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        220
+      ],
+      "parameters": {
+        "jsCode": "return [{json:$json.stateError?{ok:false,result:'invalid-sync-state',error:$json.stateError}:{ok:true,result:'up-to-date'}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000611",
+      "name": "Sync succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-000000000610",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000612",
+      "name": "Record synced revision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2840,
+        -380
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SYNC_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Needs sync').first().json.syncId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "inventory"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "revision": "={{ $('Export snapshot').first().json.revision }}",
+            "synced_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "synced_at",
+              "displayName": "synced_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000912",
+      "name": "Convert workbook to file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -80
+      ],
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "base64",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "inventaire-materiel.xlsx",
+          "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000914",
+      "name": "Upload uncertain?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -620
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-000000000913",
+              "leftValue": "={{ $json.result === 'uncertain' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000915",
+      "name": "Hold lock for review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2840,
+        -620
+      ],
+      "parameters": {
+        "jsCode": "throw Error('Upload kDrive non confirmé : seul le verrou sync est conservé. Vérifier la destination et l’arrêt de l’envoi avant de le libérer.');"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001210",
+      "name": "Read lock row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "sync"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001211",
+      "name": "Validate lock row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        30,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='sync');\nif(rows.length!==1||!Number.isSafeInteger(Number(rows[0].id))||Number(rows[0].id)<1||typeof rows[0].owner!=='string'||!rows[0].owner)throw Error('mat_control : exactement une ligne scope=sync est requise');\nreturn [{json:{lockId:Number(rows[0].id)}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001212",
+      "name": "Acquire write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "sync"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "FREE"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "={{ 'execution:' + String($execution.id) }}",
+            "acquired_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001213",
+      "name": "Verify acquired lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        140
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='sync');\nconst id=$('Validate lock row').first().json.lockId;\nconst owner='execution:'+String($execution.id);\nreturn [{json:{acquired:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner===owner}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001214",
+      "name": "Release write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "sync"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "={{ 'execution:' + String($execution.id) }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "FREE",
+            "acquired_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001215",
+      "name": "Verify released lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3140,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='sync');\nconst id=$('Validate lock row').first().json.lockId;\nreturn [{json:{released:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner==='FREE'}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000004",
+      "name": "Sync settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "/* @SETTINGS@ */\nconst cfg=readSettings($input.all().map(i=>i.json));return [{json:{enabled:cfg.syncEnabled,driveId:cfg.driveId,directoryId:cfg.directoryId,valid:true}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000005",
+      "name": "Sync configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        380,
+        -300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1100000-0000-4000-8000-000000000900",
+              "leftValue": "={{ $json.enabled && $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000006",
+      "name": "Sync not configured",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "if($json.enabled)throw Error('kDrive activé mais destination invalide');return [{json:{ok:true,result:'disabled'}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000007",
+      "name": "Safe sync failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2900,
+        470
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{ok:false,result:'sync-failed',error:'Échec avant upload ou mise à jour du marqueur ; nouvelle tentative possible.'}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000008",
+      "name": "Verify marker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json),state=$('Needs sync').first().json,revision=$('Export snapshot').first().json.revision;const ok=rows.length===1&&Number(rows[0].id)===state.syncId&&rows[0].scope==='inventory'&&rows[0].revision===revision;return [{json:{ok,result:ok?'ok':'marker-failed'}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2300000-0000-4000-8000-000000003002",
+      "name": "Read app settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SETTINGS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "app"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Manual sync": {
+      "main": [
+        [
+          {
+            "node": "Read app settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acquire write lock": {
+      "main": [
+        [
+          {
+            "node": "Verify acquired lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock acquired?": {
+      "main": [
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Busy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal": {
+      "main": [
+        [
+          {
+            "node": "Read sync state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export snapshot": {
+      "main": [
+        [
+          {
+            "node": "Build workbook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build workbook": {
+      "main": [
+        [
+          {
+            "node": "Convert workbook to file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload configuration": {
+      "main": [
+        [
+          {
+            "node": "Upload ready?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload ready?": {
+      "main": [
+        [
+          {
+            "node": "Upload to kDrive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to kDrive": {
+      "main": [
+        [
+          {
+            "node": "Sync result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync result": {
+      "main": [
+        [
+          {
+            "node": "Upload uncertain?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold lock for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync skipped": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release write lock": {
+      "main": [
+        [
+          {
+            "node": "Verify released lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sync state": {
+      "main": [
+        [
+          {
+            "node": "Needs sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs sync": {
+      "main": [
+        [
+          {
+            "node": "Needs sync?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs sync?": {
+      "main": [
+        [
+          {
+            "node": "Export snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already synced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already synced": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Record synced revision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record synced revision": {
+      "main": [
+        [
+          {
+            "node": "Verify marker",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert workbook to file": {
+      "main": [
+        [
+          {
+            "node": "Upload configuration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload uncertain?": {
+      "main": [
+        [
+          {
+            "node": "Hold lock for review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lock row": {
+      "main": [
+        [
+          {
+            "node": "Validate lock row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lock row": {
+      "main": [
+        [
+          {
+            "node": "Acquire write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify acquired lock": {
+      "main": [
+        [
+          {
+            "node": "Lock acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify released lock": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Read app settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync settings": {
+      "main": [
+        [
+          {
+            "node": "Sync configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync configured?": {
+      "main": [
+        [
+          {
+            "node": "Read lock row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync not configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify marker": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe sync failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe sync failure": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read app settings": {
+      "main": [
+        [
+          {
+            "node": "Sync settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}

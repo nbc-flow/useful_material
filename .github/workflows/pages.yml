@@ -16,6 +16,7 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: npm run workflows:check
       - run: npm test
       - run: npm run build
         env:
@@ -48,6 +49,10 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,11 +65,11 @@ jobs:
         run: npm run build
         env:
           VITE_API_URL: https://example.invalid/webhook/useful-material-v1
-      - name: Installer Chromium pour la recette (hors dépendances applicatives)
+      - name: Installer le navigateur de recette (hors dépendances applicatives)
         run: |
           npm install --prefix "$RUNNER_TEMP/um-browser" --no-save --no-package-lock playwright@1.65.2
-          node "$RUNNER_TEMP/um-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          node "$RUNNER_TEMP/um-browser/node_modules/playwright/cli.js" install --with-deps ${{ matrix.browser }}
       - name: Test navigateur mobile avec API simulée
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/um-browser/node_modules/playwright/index.mjs"
-          node --test tests/browser.integration.mjs
+          UM_BROWSER=${{ matrix.browser }} node --test tests/browser.integration.mjs

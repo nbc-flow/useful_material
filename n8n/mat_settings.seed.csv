@@ -1,0 +1,2 @@
+scope,write_enabled,sync_enabled,drive_id,directory_id,max_write_age_ms,max_sync_age_ms,max_lag_ms
+app,false,false,REPLACE_DRIVE_ID,REPLACE_DIRECTORY_ID,60000,180000,900000
