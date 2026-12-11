@@ -7,7 +7,7 @@ function model(){
  const integerUnit=a=>a.kind==='equipment'||/^(unit[eé]s?|exemplaires?|pi[eè]ces?)$/i.test(a.unit.trim());
  const checkQuantity=(a,q)=>{if(integerUnit(a)&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité');};
  const key=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
- function apply(s,e){
+ function legacyApply(s,e){
   const c=e.command; const action=c.action;
   if(action==='location_save'){
    if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');
@@ -60,22 +60,88 @@ function model(){
   a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);
   return {articleId:id,quantity:q,note,locationId,delta};
  }
+
+ // Preserve V1 replay. Never guess the provenance of outstanding historical loans.
+ const copy=v=>JSON.parse(JSON.stringify(v));
+ const cloneMap=m=>new Map([...m].map(([k,v])=>[k,copy(v)]));
+ const incoming=(s,id)=>[...s.loans.values()].filter(l=>l.articleId===id&&l.direction==='in'&&l.remaining>0);
+ const unresolved=(s,id)=>incoming(s,id).some(l=>!l.borrowedStocks);
+ const borrowedAt=(s,id,loc)=>round(incoming(s,id).reduce((n,l)=>n+(l.borrowedStocks?.[loc]||0),0));
+ const ownAt=(s,a,loc)=>round((a.stocks[loc]||0)-borrowedAt(s,a.id,loc));
+ const checkRevision=(expected,current)=>{if(typeof expected!=='string'||expected!==current)fail('REVISION_CONFLICT')};
+ function annotate(s,e,h){
+  if(h.articleId){const a=s.articles.get(h.articleId);if(a)a.revision=e.id}
+  if(e.command.action==='location_save'){const l=s.locations.get(uuid(e.command.location.id));if(l)l.revision=e.id}
+  if(e.command.action==='kit_save'){const k=s.kits.get(uuid(e.command.kit.id));if(k)k.revision=e.id}
+  if(['loan_in','loan_out'].includes(e.command.action)){const l=s.loans.get(e.id);if(l){l.startedAt=e.at;l.conditionStart=e.command.condition||null;l.revision=e.id;l.returns=[]}}
+  if(e.command.action==='return'){const l=s.loans.get(uuid(e.command.loanId));if(l){l.returns=[...(l.returns||[]),{at:e.at,quantity:e.command.quantity,locationId:e.command.locationId,condition:e.command.condition||null,note:e.command.note||''}];l.revision=e.id;if(!l.remaining)l.closedAt=e.at}}
+ }
+ function apply(s,e){
+  if(e.v===undefined||e.v===1){const h=legacyApply(s,e);annotate(s,e,h);return h}
+  if(e.v!==2)fail('Version événement inconnue');
+  const c=e.command,action=c.action;
+  // Validate on disposable copies: rejected V2 events cannot partially mutate state.
+  const t={...s,articles:cloneMap(s.articles),loans:cloneMap(s.loans),kits:cloneMap(s.kits),locations:cloneMap(s.locations)};
+  let h;
+  if(action==='reconcile_borrowed'){
+   if(e.role!=='admin')fail('Accès réservé aux administrateurs');
+   const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');
+   checkRevision(c.expectedRevision,a.revision);
+   const loan=t.loans.get(uuid(c.loanId));if(!loan||loan.articleId!==a.id||loan.direction!=='in'||loan.remaining<=0||loan.borrowedStocks)fail('Emprunt non rapprochable');
+   if(!c.allocations||typeof c.allocations!=='object'||Array.isArray(c.allocations))fail('Répartition invalide');
+   const allocations={};let sum=0;
+   for(const [loc,value] of Object.entries(c.allocations)){if(uuid(loc)!==loc||!t.locations.has(loc))fail('Emplacement inconnu');const q=num(value,true);checkQuantity(a,q);if(q>ownAt(t,a,loc))fail('Quantité à rapprocher supérieure au stock physique');allocations[loc]=q;sum=round(sum+q)}
+   if(sum!==loan.remaining)fail('Répartition différente de la quantité à restituer');
+   loan.borrowedStocks=allocations;loan.revision=e.id;h={articleId:a.id,note:'Rapprochement de provenance',quantity:sum,delta:0};
+  }else if(action==='article_save'){
+   const a=t.articles.get(uuid(c.article?.id));if(a){checkRevision(c.expectedRevision,a.revision);if((a.kind!==c.article.kind||a.unit!==c.article.unit)&&[...t.kits.values()].some(k=>k.components.some(x=>x.articleId===a.id)))fail('Référence utilisée dans un kit')}
+   h=legacyApply(t,e);
+  }else if(action==='location_save'||action==='kit_save'){
+   const obj=action==='location_save'?t.locations.get(uuid(c.location?.id)):t.kits.get(uuid(c.kit?.id));if(obj)checkRevision(c.expectedRevision,obj.revision);
+   h=legacyApply(t,e);
+  }else{
+   const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');
+   if(unresolved(t,a.id))fail('Emprunt historique à rapprocher avant tout mouvement');
+   const q=num(c.quantity,action==='adjust'),loc=uuid(c.locationId),current=a.stocks[loc]||0,own=ownAt(t,a,loc),borrowed=borrowedAt(t,a.id,loc);
+   if(own<0)fail('Stock emprunté incohérent');
+   if(action==='adjust'){checkRevision(c.expectedRevision,a.revision);if(q<borrowed)fail('Correction inférieure au matériel à restituer')}
+   if(['out','loan_out'].includes(action)&&q>own)fail('Stock propre insuffisant : matériel emprunté protégé');
+   let movedLoan=null;
+   if(action==='transfer'){
+    if(c.loanId){movedLoan=t.loans.get(uuid(c.loanId));if(!movedLoan||movedLoan.direction!=='in'||movedLoan.articleId!==a.id||q>(movedLoan.borrowedStocks?.[loc]||0))fail('Quantité empruntée insuffisante à cet emplacement')}
+    else if(q>own)fail('Stock propre insuffisant : sélectionner un emprunt pour le transfert');
+   }
+   if(['loan_in','loan_out','return'].includes(action)&&!['good','used','damaged','unknown'].includes(c.condition))fail('État du matériel requis');
+   const returned=action==='return'?t.loans.get(uuid(c.loanId)):null;
+   if(returned?.direction==='in'&&q>(returned.borrowedStocks?.[loc]||0))fail('Emprunt indisponible à cet emplacement');
+   h=legacyApply(t,e);
+   if(action==='loan_in')t.loans.get(e.id).borrowedStocks={[loc]:q};
+   if(movedLoan){const to=uuid(c.toLocationId);movedLoan.borrowedStocks[loc]=round(movedLoan.borrowedStocks[loc]-q);movedLoan.borrowedStocks[to]=round((movedLoan.borrowedStocks[to]||0)+q);movedLoan.revision=e.id}
+   if(returned?.direction==='in'){const l=t.loans.get(returned.id);l.borrowedStocks[loc]=round(l.borrowedStocks[loc]-q)}
+   h.before=current;h.after=t.articles.get(a.id).stocks[loc]||0;
+  }
+  annotate(t,e,h);
+  for(const name of ['articles','loans','kits','locations'])s[name]=t[name];
+  return h;
+ }
+
  function replay(rows){
   const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};
+  if(rows.some(r=>r&&r.id!==undefined&&typeof r.payload!=='string'))fail('Journal corrompu : contenu absent');
   const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));
   const rowIds=new Map();
   for(const row of ordered){
    const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);
    let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}
    if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');
-   e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}
-   const h={id:e.id,action:e.command.action,actor:e.actor,at:e.at,accepted:false};
+   if(e.v!==undefined&&e.v!==1&&e.v!==2)fail('Version événement inconnue');e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||prior.event.v!==e.v||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}
+   const h={id:e.id,revision:rowId,action:e.command.action,actor:e.actor,at:e.at,accepted:false};
    if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}
    s.history.push(h);s.seen.set(e.id,{event:e,result:h})
   }return s;
  }
  function snapshot(s,member,writeEnabled){
-  return {locations:[...s.locations.values()],articles:[...s.articles.values()],loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),member,writeEnabled};
+  return {locations:[...s.locations.values()],articles:[...s.articles.values()].map(a=>{const needsReconciliation=unresolved(s,a.id);const borrowedStocks=Object.fromEntries([...s.locations.keys()].map(loc=>[loc,borrowedAt(s,a.id,loc)]));const ownStocks=needsReconciliation?null:Object.fromEntries([...s.locations.keys()].map(loc=>[loc,ownAt(s,a,loc)]));return {...a,needsReconciliation,borrowedStocks,ownStocks}}),loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),apiVersion:2,member,writeEnabled};
  }
  return {apply,replay,snapshot,uuid};
 }

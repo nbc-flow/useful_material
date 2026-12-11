@@ -1,0 +1,142 @@
+{
+  "name": "MAT-02 - Export classeur complet",
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000041",
+      "name": "Manual export",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000042",
+      "name": "Read journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000043",
+      "name": "Export snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */const s=model().replay($input.all().map(i=>i.json));const snap=model().snapshot(s,{id:'export',role:'admin'},false);snap.history=s.history;return [{json:{snapshot:snap}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000044",
+      "name": "Build workbook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* @WORKBOOK@ */\nconst buffer=workbook($input.first().json.snapshot),fileName='inventaire-materiel.xlsx';return [{json:{fileName,totalSize:buffer.length,base64:buffer.toString('base64')}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000911",
+      "name": "Convert workbook to file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        120
+      ],
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "base64",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "inventaire-materiel.xlsx",
+          "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual export": {
+      "main": [
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal": {
+      "main": [
+        [
+          {
+            "node": "Export snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export snapshot": {
+      "main": [
+        [
+          {
+            "node": "Build workbook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build workbook": {
+      "main": [
+        [
+          {
+            "node": "Convert workbook to file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}

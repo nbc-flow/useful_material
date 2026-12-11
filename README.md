@@ -15,3 +15,6 @@ Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement)
 
 ## Disponibilité des kits
 L'onglet Kits distingue le potentiel global du nombre réalisable dans chaque emplacement, affiche les quantités requises, disponibles et manquantes, et identifie les composants limitants. Le calcul est dérivé du snapshot existant ; aucune modification des workflows ou des données n'est requise. Il s'agit de compositions virtuelles, pas d'un suivi de kits physiquement assemblés ou réservés. Les prêts et sorties groupés nécessitent une évolution atomique du backend et ne sont pas introduits par cette mise à jour.
+
+## V2 (branche de développement)
+Voir [état et migration V2](docs/v2-status.md). Génération : npm run workflows:generate ; contrôle : npm run workflows:check. Ne pas déployer cette alpha avant recette.

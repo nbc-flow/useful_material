@@ -1,0 +1,1866 @@
+{
+  "name": "MAT-01 - Useful Material API V2",
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "useful-material-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://nbc-flow.github.io"
+        }
+      },
+      "webhookId": "b33d0642-7f6d-4c7a-90af-821343046ba2"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Request guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');const sha=s=>crypto.createHash('sha256').update(s).digest('hex');\nfunction canonical(b){\n const fields={article_save:['article','expectedRevision'],location_save:['location','expectedRevision'],kit_save:['kit','expectedRevision'],in:['articleId','locationId','quantity','note'],out:['articleId','locationId','quantity','note'],adjust:['articleId','locationId','quantity','note','expectedRevision'],loan_in:['articleId','locationId','quantity','note','person','due','condition'],loan_out:['articleId','locationId','quantity','note','person','due','condition'],return:['articleId','locationId','quantity','note','loanId','condition'],transfer:['articleId','locationId','toLocationId','quantity','note','loanId'],reconcile_borrowed:['articleId','loanId','allocations','expectedRevision'],resolve_pending:[]};\n const pick=(o,keys)=>{if(!o||typeof o!=='object'||Array.isArray(o))throw Error('Objet invalide');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(o,k)).map(k=>[k,o[k]]))};\n if(b.action==='snapshot'||b.action==='logout')return {action:b.action};\n if(typeof b.requestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.requestId))throw Error('Identifiant de demande invalide');\n const c={action:b.action,requestId:b.requestId.toLowerCase(),...pick(b,fields[b.action])};\n if(c.article)c.article=pick(c.article,['id','name','category','variant','unit','kind','owner','threshold','archived']);\n if(c.location)c.location=pick(c.location,['id','name']);\n if(c.kit){c.kit=pick(c.kit,['id','name','components']);if(!Array.isArray(c.kit.components)||c.kit.components.length>50)throw Error('Composition invalide');c.kit.components=c.kit.components.map(v=>pick(v,['articleId','quantity']))}\n return c;\n}\nconst b=$json.body,h=$json.headers||{};const bad=(status,error)=>[{json:{valid:false,status,body:{ok:false,error}}}];\nif(!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>12000)return bad(400,'Requête invalide');\nif(b.action==='login'){if(typeof b.username!=='string'||!/^[a-z0-9._-]{3,48}$/i.test(b.username.trim())||typeof b.password!=='string'||b.password.length<12||Buffer.byteLength(b.password,'utf8')>256)return bad(401,'Identifiants invalides');const username=b.username.trim().toLowerCase();return [{json:{valid:true,login:true,username,password:b.password,login_bucket:sha(username)}}]}\nif(!['snapshot','logout','article_save','kit_save','location_save','in','out','adjust','loan_in','loan_out','return','transfer','reconcile_borrowed','resolve_pending'].includes(b.action))return bad(400,'Requête invalide');\nconst token=String(h.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!token)return bad(401,'Accès refusé');\ntry{return [{json:{valid:true,login:false,token_hash:sha(token),command:canonical(b)}}]}catch{return bad(400,'Requête invalide')}"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Valid request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000004",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Login?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000005",
+              "leftValue": "={{ $json.login }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Find login member",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "condition": "eq",
+              "keyValue": "={{ $('Request guard').first().json.username }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Verify password",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');const sha=s=>crypto.createHash('sha256').update(s).digest('hex');\nconst g=$('Request guard').first().json, rows=$input.all().map(i=>i.json).filter(r=>r.username===g.username),r=rows[0];\nconst valid=rows.length===1&&r.enabled===true&&['admin','member'].includes(r.role)&&typeof r.member_id==='string'&&r.member_id.length>0&&typeof r.auth_version==='string'&&r.auth_version.length>0&&/^[a-f0-9]{32}$/.test(r.salt||'')&&/^[a-f0-9]{64}$/.test(r.password_hash||'');\nconst expected=Buffer.from(valid?r.password_hash:'0'.repeat(64),'hex');const salt=Buffer.from(valid?r.salt:'0'.repeat(32),'hex');const actual=crypto.scryptSync(g.password,salt,32,{N:32768,r:8,p:3,maxmem:128*1024*1024});\nif(!crypto.timingSafeEqual(actual,expected)||!valid)return [{json:{authorized:false,status:401,body:{ok:false,error:'Identifiants invalides'}}}];\nconst token=crypto.randomBytes(32).toString('hex'),expiresAt=new Date(Date.now()+7*86400000).toISOString();\nreturn [{json:{authorized:true,token,token_hash:sha(token),username:r.username,auth_version:r.auth_version,expires_at:expiresAt}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Password valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000008",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Insert session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        -500
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SESSIONS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "token_hash": "={{ $json.token_hash }}",
+            "username": "={{ $json.username }}",
+            "auth_version": "={{ $json.auth_version }}",
+            "expires_at": "={{ $json.expires_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "token_hash",
+              "displayName": "token_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "auth_version",
+              "displayName": "auth_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Login response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "const g=$('Verify password').first().json;return [{json:{status:200,body:{ok:true,data:{token:g.token,expiresAt:g.expires_at}}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "Find session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SESSIONS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token_hash",
+              "condition": "eq",
+              "keyValue": "={{ $json.token_hash }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "name": "Check session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const g=$('Request guard').first().json,rows=$input.all().map(i=>i.json).filter(r=>r.token_hash===g.token_hash),r=rows[0];if(rows.length!==1||!r.username||!r.auth_version||!Number.isFinite(Date.parse(r.expires_at))||Date.parse(r.expires_at)<=Date.now())return [{json:{authorized:false,status:401,body:{ok:false,error:'Session invalide ou expirée'}}}];return [{json:{authorized:true,username:r.username,auth_version:r.auth_version}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "name": "Session valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000013",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000014",
+      "name": "Find session member",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "condition": "eq",
+              "keyValue": "={{ $json.username }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000015",
+      "name": "Authorize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const s=$('Check session').first().json,rows=$input.all().map(i=>i.json).filter(r=>r.username===s.username),r=rows[0];if(rows.length!==1||r.enabled!==true||r.auth_version!==s.auth_version||!['admin','member'].includes(r.role)||!r.member_id)return [{json:{authorized:false,status:401,body:{ok:false,error:'Accès refusé'}}}];return [{json:{authorized:true,member:{id:r.member_id,role:r.role}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000016",
+      "name": "Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000016",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000017",
+      "name": "Logout?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000017",
+              "leftValue": "={{ $('Request guard').first().json.command.action === 'logout' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000018",
+      "name": "Revoke session",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SESSIONS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token_hash",
+              "condition": "eq",
+              "keyValue": "={{ $('Request guard').first().json.token_hash }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000019",
+      "name": "Logout response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:200,body:{ok:true,data:{revoked:true}}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000020",
+      "name": "Read only?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000020",
+              "leftValue": "={{ $('Request guard').first().json.command.action === 'snapshot' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000021",
+      "name": "Read journal snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        -200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000022",
+      "name": "Snapshot response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */const s=model().replay($input.all().map(i=>i.json));const WRITE_ENABLED=false;return [{json:{status:200,body:{ok:true,data:model().snapshot(s,$('Authorize').first().json.member,WRITE_ENABLED)}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000024",
+      "name": "Lock acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000024",
+              "leftValue": "={{ $json.acquired === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000025",
+      "name": "Busy response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const lock=$('Read lock row').first().json,at=Date.parse(lock.acquired_at||'');const old=lock.owner!=='FREE'&&(!Number.isFinite(at)||Date.now()-at>60000);return [{json:{status:423,body:{ok:false,error:old?'Verrou métier bloqué. Contactez un administrateur.':'Une opération est en cours. Réessayez dans quelques secondes.'}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000026",
+      "name": "Read journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000027",
+      "name": "Evaluate command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        100
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */\nconst WRITE_ENABLED=false; // Enable only after verifying the dedicated lock and all acceptance tests.\nconst {replay,snapshot,uuid,apply}=model(),s=replay($input.all().map(x=>x.json)),member=$('Authorize').first().json.member,c=$('Request guard').first().json.command;\nconst reply=(status,body,extra={})=>[{json:{status,body,insert:false,...extra}}];\nconst ok=(resolution)=>reply(200,{ok:true,data:{...snapshot(s,member,WRITE_ENABLED),...(resolution?{resolution}:{})}});\nif(c.action==='snapshot')return ok();\nif(!WRITE_ENABLED)return reply(503,{ok:false,error:'Écritures désactivées'});\ntry{\n const id=uuid(c.requestId),previous=s.seen.get(id);\n if(previous){\n  if(previous.event.actor!==member.id)return reply(409,{ok:false,error:'Identifiant de demande déjà utilisé'});\n  if(c.action==='resolve_pending')return ok(previous.result.cancelled?'cancelled':previous.result.accepted?'accepted':'rejected');\n  if(previous.result.cancelled)return reply(409,{ok:false,error:'Demande annulée : ne pas la renvoyer'});\n  if(JSON.stringify(previous.event.command)!==JSON.stringify(c))return reply(409,{ok:false,error:'Identifiant de demande déjà utilisé'});\n  return previous.result.accepted?ok():reply(409,{ok:false,error:previous.result.error});\n }\n const event={v:2,id,actor:member.id,role:member.role,at:new Date().toISOString(),command:c.action==='resolve_pending'?{action:'cancel_pending',requestId:id}:c};\n if(c.action!=='resolve_pending')apply(s,event);\n return reply(200,{ok:true,data:snapshot(s,member,WRITE_ENABLED)},{insert:true,payload:JSON.stringify(event)});\n}catch(e){return e.message==='REVISION_CONFLICT'?reply(409,{ok:false,code:'REVISION_CONFLICT',error:'Données modifiées depuis votre consultation. Actualisez puis recommencez.'}):reply(422,{ok:false,error:e.message})}"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000028",
+      "name": "Append event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3200,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000028",
+              "leftValue": "={{ $json.insert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000029",
+      "name": "Append journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3400,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "payload": "={{ $json.payload }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000030",
+      "name": "Read after append",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000031",
+      "name": "Confirm persisted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3800,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "/* @MODEL@ */\nconst {replay,snapshot}=model(),s=replay($input.all().map(x=>x.json)),member=$('Authorize').first().json.member,c=$('Request guard').first().json.command,found=s.seen.get(c.requestId.toLowerCase());\nif(!found||found.event.actor!==member.id)throw new Error('Demande non confirmée ; verrou conservé pour vérification');\nif(c.action==='resolve_pending'){if(!found.result.cancelled)throw new Error('Annulation non confirmée');return [{json:{status:200,body:{ok:true,data:{...snapshot(s,member,true),resolution:'cancelled'}}}}]}\nif(JSON.stringify(found.event.command)!==JSON.stringify(c)||!found.result.accepted)throw new Error('Événement non confirmé après écriture ; verrou conservé');\nreturn [{json:{status:200,body:{ok:true,data:snapshot(s,member,true)}}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000040",
+      "name": "Final write response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5680,
+        100
+      ],
+      "parameters": {
+        "jsCode": "if($json.released!==true)throw Error('Verrou métier non libéré');let r;for(const name of ['Before append failed','Confirm persisted','Evaluate command']){try{if($(name).isExecuted){r=$(name).first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok)r.body.data.syncStatus='independent';return [{json:r}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        5920,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000904",
+      "name": "Login allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -620
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-000000000903",
+              "leftValue": "={{ $json.allowed === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000905",
+      "name": "Login limited",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        -740
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:429,body:{ok:false,error:'Trop de tentatives. Réessayez plus tard.'}}}];"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001201",
+      "name": "Read lock row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001202",
+      "name": "Validate lock row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2230,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nif(rows.length!==1||!Number.isSafeInteger(Number(rows[0].id))||Number(rows[0].id)<1||typeof rows[0].owner!=='string'||!rows[0].owner)throw Error('mat_control : exactement une ligne scope=write est requise');\nreturn [{json:{lockId:Number(rows[0].id)}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001203",
+      "name": "Acquire write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "FREE"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "={{ 'execution:' + String($execution.id) }}",
+            "acquired_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001204",
+      "name": "Verify acquired lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2500,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nconst owner='execution:'+String($execution.id);\nreturn [{json:{acquired:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner===owner}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001205",
+      "name": "Release write lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5480,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate lock row').first().json.lockId }}"
+            },
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "write"
+            },
+            {
+              "keyName": "owner",
+              "condition": "eq",
+              "keyValue": "={{ 'execution:' + String($execution.id) }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "owner": "FREE",
+            "acquired_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "acquired_at",
+              "displayName": "acquired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001206",
+      "name": "Verify released lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5580,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>r.scope==='write');\nconst id=$('Validate lock row').first().json.lockId;\nreturn [{json:{released:rows.length===1&&Number(rows[0].id)===id&&rows[0].owner==='FREE'}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001207",
+      "name": "Record login attempt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "login_bucket": "={{ $('Request guard').first().json.login_bucket }}",
+            "at_ms": "={{ Date.now() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "login_bucket",
+              "displayName": "login_bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "at_ms",
+              "displayName": "at_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001208",
+      "name": "Read recent login attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        840,
+        -760
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "at_ms",
+              "condition": "gte",
+              "keyValue": "={{ Math.floor($('Record login attempt').first().json.at_ms / 600000) * 600000 }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001209",
+      "name": "Login budget",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(i=>i.json).filter(r=>Number.isSafeInteger(r.at_ms)&&typeof r.login_bucket==='string');\nconst attempt=$('Record login attempt').first().json, now=Number(attempt.at_ms);\nif(!Number.isSafeInteger(now)||!Number.isSafeInteger(Number(attempt.id))||!rows.some(r=>Number(r.id)===Number(attempt.id)))throw Error('Tentative de connexion non confirmée');\nconst minute=Math.floor(now/60000)*60000,window=Math.floor(now/600000)*600000;\nconst own=$('Request guard').first().json.login_bucket;\nconst allowed=rows.filter(r=>r.at_ms>=minute&&r.at_ms<minute+60000).length<=30&&rows.filter(r=>r.login_bucket===own&&r.at_ms>=window&&r.at_ms<window+600000).length<=5;\nreturn [{json:{allowed}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000001",
+      "name": "Before append failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        560
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:503,body:{ok:false,error:'Écriture non effectuée : journal indisponible. Réessayez.'}}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000002",
+      "name": "Write uncertain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5200,
+        520
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:500,body:{ok:false,code:'WRITE_UNCERTAIN',error:'Enregistrement ou verrou non confirmé. Vérifiez la demande avant de réessayer.'}}}];"
+      }
+    },
+    {
+      "id": "a1100000-0000-4000-8000-000000000003",
+      "name": "Lock configuration failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        660
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:503,body:{ok:false,error:'Verrou mal configuré ou indisponible. Contactez un administrateur.'}}}];"
+      }
+    }
+  ],
+  "connections": {
+    "API": {
+      "main": [
+        [
+          {
+            "node": "Request guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request guard": {
+      "main": [
+        [
+          {
+            "node": "Valid request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid request?": {
+      "main": [
+        [
+          {
+            "node": "Login?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login?": {
+      "main": [
+        [
+          {
+            "node": "Record login attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find login member": {
+      "main": [
+        [
+          {
+            "node": "Verify password",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify password": {
+      "main": [
+        [
+          {
+            "node": "Password valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Password valid?": {
+      "main": [
+        [
+          {
+            "node": "Insert session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert session": {
+      "main": [
+        [
+          {
+            "node": "Login response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find session": {
+      "main": [
+        [
+          {
+            "node": "Check session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check session": {
+      "main": [
+        [
+          {
+            "node": "Session valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session valid?": {
+      "main": [
+        [
+          {
+            "node": "Find session member",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find session member": {
+      "main": [
+        [
+          {
+            "node": "Authorize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorize": {
+      "main": [
+        [
+          {
+            "node": "Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Logout?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logout?": {
+      "main": [
+        [
+          {
+            "node": "Revoke session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read only?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revoke session": {
+      "main": [
+        [
+          {
+            "node": "Logout response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logout response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read only?": {
+      "main": [
+        [
+          {
+            "node": "Read journal snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read lock row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal snapshot": {
+      "main": [
+        [
+          {
+            "node": "Snapshot response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Snapshot response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acquire write lock": {
+      "main": [
+        [
+          {
+            "node": "Verify acquired lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock acquired?": {
+      "main": [
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Busy response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busy response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read journal": {
+      "main": [
+        [
+          {
+            "node": "Evaluate command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate command": {
+      "main": [
+        [
+          {
+            "node": "Append event?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append event?": {
+      "main": [
+        [
+          {
+            "node": "Append journal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append journal": {
+      "main": [
+        [
+          {
+            "node": "Read after append",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read after append": {
+      "main": [
+        [
+          {
+            "node": "Confirm persisted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm persisted": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release write lock": {
+      "main": [
+        [
+          {
+            "node": "Verify released lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final write response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login budget": {
+      "main": [
+        [
+          {
+            "node": "Login allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login allowed?": {
+      "main": [
+        [
+          {
+            "node": "Find login member",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Login limited",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login limited": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lock row": {
+      "main": [
+        [
+          {
+            "node": "Validate lock row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lock configuration failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lock row": {
+      "main": [
+        [
+          {
+            "node": "Acquire write lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lock configuration failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify acquired lock": {
+      "main": [
+        [
+          {
+            "node": "Lock acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify released lock": {
+      "main": [
+        [
+          {
+            "node": "Final write response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record login attempt": {
+      "main": [
+        [
+          {
+            "node": "Read recent login attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read recent login attempts": {
+      "main": [
+        [
+          {
+            "node": "Login budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Before append failed": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write uncertain": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock configuration failed": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}

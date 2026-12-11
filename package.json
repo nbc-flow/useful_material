@@ -1,13 +1,16 @@
 {
   "name": "useful-material",
-  "version": "0.1.1",
+  "version": "2.0.0-alpha.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "workflows:generate": "node scripts/generate-workflows.mjs",
+    "workflows:check": "node scripts/generate-workflows.mjs --check",
+    "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
     "vue": "3.5.47",
