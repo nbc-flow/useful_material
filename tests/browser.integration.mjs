@@ -24,7 +24,7 @@ test('Chromium mobile : connexion, stock, réponse perdue, récupération après
    if(c.action==='logout')return send({ok:true,data:{revoked:true}});
    return send({ok:false,error:'Action inattendue'},400);
   });
-  const login=async()=>{await page.locator('input[autocomplete="username"]').fill('test');await page.locator('input[autocomplete="current-password"]').fill('MotDePasseFictif123');await page.getByRole('button',{name:'Se connecter'}).click();await page.getByRole('heading',{name:'Inventaire'}).waitFor()};
+  const login=async()=>{await page.locator('input[autocomplete="username"]').fill('test');await page.locator('input[autocomplete="current-password"]').fill('MotDePasseFictif123');await page.getByRole('button',{name:'Se connecter'}).click();await page.getByRole('heading',{name:'Tableau de bord'}).waitFor();await page.getByRole('tab',{name:'Stock',exact:true}).click();await page.getByRole('heading',{name:'Inventaire'}).waitFor()};
   await page.goto('http://127.0.0.1:4173');await login();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.equal(await page.getByText('Table test',{exact:true}).count(),1);

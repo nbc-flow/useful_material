@@ -5,7 +5,7 @@ const props=defineProps<{snapshot:Snapshot;ready:boolean}>()
 defineEmits<{navigate:[page:string];movement:[action:string];create:[]}>()
 const active=computed(()=>props.snapshot.articles.filter(a=>!a.archived))
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date())
-const metrics=computed(()=>[{label:'Références actives',value:active.value.length,page:'stock'},{label:'Stocks faibles',value:active.value.filter(a=>a.stock<=a.threshold).length,page:'stock'},{label:'Prêts sortants',value:props.snapshot.loans.filter(l=>l.direction==='out'&&l.remaining>0).length,page:'loans'},{label:'Emprunts actifs',value:props.snapshot.loans.filter(l=>l.direction==='in'&&l.remaining>0).length,page:'loans'},{label:'Échéances dépassées',value:props.snapshot.loans.filter(l=>l.remaining>0&&l.due&&l.due<today()).length,page:'loans'}])
+const metrics=computed(()=>[{label:'Références actives',value:active.value.length,page:'stock'},{label:'Stocks faibles',value:active.value.filter(a=>a.stock<=a.threshold).length,page:'low'},{label:'Prêts sortants',value:props.snapshot.loans.filter(l=>l.direction==='out'&&l.remaining>0).length,page:'loans'},{label:'Emprunts actifs',value:props.snapshot.loans.filter(l=>l.direction==='in'&&l.remaining>0).length,page:'loans'},{label:'Échéances dépassées',value:props.snapshot.loans.filter(l=>l.remaining>0&&l.due&&l.due<today()).length,page:'loans'}])
 const actions=[{label:'Entrée de stock',value:'in',icon:'add_box'},{label:'Sortie de stock',value:'out',icon:'remove_circle_outline'},{label:'Transférer',value:'transfer',icon:'swap_horiz'},{label:'Prêter',value:'loan_out',icon:'arrow_upward'},{label:'Emprunter',value:'loan_in',icon:'arrow_downward'}]
 </script>
 <template>

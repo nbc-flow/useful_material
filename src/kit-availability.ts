@@ -15,7 +15,7 @@ export function kitAvailability(kit: Kit, articles: Article[], locations: Locati
   function details(locationId?: string) {
     const rows = kit.components.map(c => {
       const article = byId.get(c.articleId)
-      const usable = !!article && !article.archived
+      const usable = !!article && !article.archived && !article.needsReconciliation
       const available = usable ? (locationId === undefined ? article.stock : article.stocks[locationId] ?? 0) : 0
       const stock = Number.isFinite(available) ? Math.max(0, available) : 0
       return {
