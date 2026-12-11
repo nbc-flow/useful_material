@@ -11,7 +11,7 @@ test('Chromium mobile : connexion, stock, réponse perdue, récupération après
   browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
   const requests=[],id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),a=id(1),l=id(2);
   let stock=4,committed='',first=true;
-  const snapshot=()=>({locations:[{id:l,name:'Local test'},{id:id(4),name:'Stock secondaire'}],articles:[{id:a,name:'Table test',category:'Logistique',variant:'Pliante',unit:'unité',kind:'equipment',stocks:{[l]:stock},owner:'Collectif',threshold:0,stock,archived:false},{id:id(3),name:'Archive test',category:'Logistique',variant:'',unit:'unité',kind:'equipment',stocks:{},owner:'Collectif',threshold:0,stock:0,archived:true}],loans:[],kits:[{id:id(5),name:'Kit de test',available:Math.floor(stock/2),components:[{articleId:a,quantity:2}]}],history:[],member:{id:'test',role:'admin'},writeEnabled:true});
+  const snapshot=()=>({locations:[{id:l,name:'Local test'},{id:id(4),name:'Stock secondaire'}],articles:[{id:a,name:'Table test',category:'Logistique',variant:'Pliante',unit:'unité',kind:'equipment',stocks:{[l]:stock},owner:'Collectif',threshold:0,stock,archived:false},{id:id(3),name:'Archive test',category:'Logistique',variant:'',unit:'unité',kind:'equipment',stocks:{},owner:'Collectif',threshold:0,stock:0,archived:true}],loans:[],kits:[{id:id(5),name:'Kit de test',available:Math.floor(stock/2),components:[{articleId:a,quantity:2}]}],history:[],member:{id:'test',role:'admin'},apiVersion:2,writeEnabled:true});
   const headers={'access-control-allow-origin':'http://127.0.0.1:4173','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type, authorization','content-type':'application/json','cache-control':'no-store'};
   await page.route('https://example.invalid/**',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -54,7 +54,7 @@ test('Chromium mobile : connexion, stock, réponse perdue, récupération après
   await page.reload();await login();
   await page.getByRole('button',{name:'Vérifier / annuler'}).click();
   await page.getByText('L’opération avait bien été enregistrée.',{exact:true}).waitFor();
-  assert.equal(stock,5);assert.equal(await page.evaluate(()=>sessionStorage.getItem('useful-material.pending-id.v1')),null);
+  assert.equal(stock,5);assert.equal(await page.evaluate(()=>sessionStorage.getItem('useful-material.pending-id.v2:test')),null);
   await page.getByRole('button',{name:'Déconnexion'}).click();
   await page.getByRole('heading',{name:'Espace matériel'}).waitFor();
   assert.equal(await page.getByText('Table test',{exact:true}).count(),0);

@@ -1,4 +1,4 @@
-import type { Command, Snapshot } from './types'
+import type { Command, Snapshot, HistoryPage } from './types'
 const url = (import.meta.env.VITE_API_URL || '').trim()
 export const configured = /^https:\/\//.test(url)
 export class ApiError extends Error { constructor(public status:number,message:string,public definitive=false){super(message)} }
@@ -14,6 +14,9 @@ async function call<T>(key:string,command:Command):Promise<T>{
  return data.data as T
  }catch(e){if(e instanceof ApiError)throw e;throw new ApiError(0,'Le serveur n8n est indisponible ou inaccessible. Vérifiez la connexion et la configuration du webhook.')}finally{clearTimeout(timeout)}
 }
-export const request=(key:string,command:Command)=>call<Snapshot>(key,command)
-export const login=(username:string,password:string)=>call<{token:string;expiresAt:string}>('',{action:'login',username,password})
+export const request=async(key:string,command:Command)=>{const s=await call<Snapshot>(key,command);if(!s||!['articles','loans','locations','kits','history'].every(k=>Array.isArray(s[k as keyof Snapshot]))||!s.member||typeof s.member.id!=='string'||!['admin','member'].includes(s.member.role)||typeof s.writeEnabled!=='boolean')throw new ApiError(0,'Réponse API incomplète.');return s}
+export const login=async(username:string,password:string)=>{const s=await call<{token:string;expiresAt:string}>('',{action:'login',username,password});if(!s||! /^[a-f0-9]{64}$/.test(s.token)||!Number.isFinite(Date.parse(s.expiresAt))||Date.parse(s.expiresAt)<=Date.now())throw new ApiError(0,'Session API invalide.');return s}
 export const revoke=(key:string)=>call<{revoked:boolean}>(key,{action:'logout'})
+
+export const historyList=async(key:string,filters:Command)=>{const h=await call<HistoryPage>(key,{...filters,action:'history_list'});if(!h||!Array.isArray(h.items)||!Number.isSafeInteger(h.pages)||!Number.isSafeInteger(h.page))throw new ApiError(0,'Historique invalide.');return h}
+export const exportWorkbook=async(key:string)=>{const r=await call<{fileName:string;base64:string}>(key,{action:'export_download'});if(!r||r.fileName!=='inventaire-materiel.xlsx'||typeof r.base64!=='string'||r.base64.length>12000000)throw new ApiError(0,'Export invalide.');const data=Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0));if(data[0]!==80||data[1]!==75)throw new ApiError(0,'Fichier Excel invalide.');return new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
