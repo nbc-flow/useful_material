@@ -78,7 +78,9 @@ test(engine+' mobile : connexion, stock, réponse perdue, récupération après 
   await page.getByLabel('Mot de passe initial',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Mot de passe initial',{exact:true}).inputValue(),'InitialFictif123456');
   await page.getByRole('button',{name:'Fermer',exact:true}).click();
+  await page.getByLabel('Mot de passe initial',{exact:true}).waitFor({state:'detached'});
   assert.equal(await page.getByLabel('Mot de passe initial',{exact:true}).count(),0);
+  assert.equal(await page.locator('input').evaluateAll(inputs=>inputs.some(input=>input.value==='InitialFictif123456')),false);
   assert(requests.some(c=>c.action==='user_create'&&c.username==='nouveau'));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await page.getByRole('button',{name:'Déconnexion'}).click();
