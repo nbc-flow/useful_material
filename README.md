@@ -12,3 +12,6 @@ Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement)
 
 ## V1.1
 [Migration et recette](docs/migration-v1.1.md) : écritures et export séparés, deux verrous, marqueur permanent, supervision MAT-06 facultative.
+
+## Disponibilité des kits
+L'onglet Kits distingue le potentiel global du nombre réalisable dans chaque emplacement, affiche les quantités requises, disponibles et manquantes, et identifie les composants limitants. Le calcul est dérivé du snapshot existant ; aucune modification des workflows ou des données n'est requise. Il s'agit de compositions virtuelles, pas d'un suivi de kits physiquement assemblés ou réservés. Les prêts et sorties groupés nécessitent une évolution atomique du backend et ne sont pas introduits par cette mise à jour.
