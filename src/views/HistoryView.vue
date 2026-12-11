@@ -2,9 +2,9 @@
 import {ref,onMounted,onUnmounted} from 'vue'
 import type {Snapshot,HistoryPage} from '../types'
 import {historyList} from '../api'
-const props=defineProps<{token:string;snapshot:Snapshot}>()
+const props=defineProps<{token:string;snapshot:Snapshot;initialArticleId?:string}>()
 const emit=defineEmits<{error:[error:unknown]}>()
-const filters=ref({query:'',articleId:'',operation:'',actor:'',locationId:'',from:'',to:''})
+const filters=ref({query:'',articleId:props.initialArticleId||'',operation:'',actor:'',locationId:'',from:'',to:''})
 const result=ref<HistoryPage|null>(null),loading=ref(false)
 let disposed=false,requestNo=0
 onUnmounted(()=>{disposed=true})

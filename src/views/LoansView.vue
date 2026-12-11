@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import {computed} from 'vue'
+import type {Snapshot,Loan} from '../types'
+const props=defineProps<{snapshot:Snapshot;ready:boolean;admin:boolean}>()
+const emit=defineEmits<{create:[];return:[loan:Loan];reconcile:[loan:Loan]}>()
+const view=defineModel<string>({required:true})
+const loans=computed(()=>props.snapshot.loans.filter(l=>view.value==='closed'?l.remaining===0:l.remaining>0&&l.direction===view.value))
+const loc=(id:string)=>props.snapshot.locations.find(l=>l.id===id)?.name||id
+const art=(id:string)=>{const a=props.snapshot.articles.find(a=>a.id===id);return a?[a.name,a.variant].filter(Boolean).join(' — '):id}
+const condition=(s?:string|null)=>({good:'Bon état',used:'Usagé',damaged:'Endommagé',unknown:'Non renseigné'} as Record<string,string>)[s||'unknown']||'Non renseigné'
+const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date())
+const date=(v?:string)=>v?new Date(v).toLocaleDateString('fr-FR'):'Non renseignée'
+</script>
+<template>
+ <div class="page-title"><div><h1 class="heading">Prêts et emprunts</h1><p class="muted">Suivez le matériel confié et les restitutions.</p></div><q-btn color="primary" label="Nouveau mouvement" no-caps :disable="!ready||!snapshot.articles.some(a=>!a.archived)||!snapshot.locations.length" @click="emit('create')"/></div>
+ <q-tabs v-model="view" no-caps active-color="primary"><q-tab name="out" label="Prêts"/><q-tab name="in" label="Emprunts"/><q-tab name="closed" label="Terminés"/></q-tabs>
+ <div class="cards q-mt-md"><q-card flat bordered v-for="l in loans" :key="l.id"><q-card-section><div class="text-subtitle1 text-weight-bold">{{art(l.articleId)}}</div><div>{{l.direction==='out'?'Prêt à':'Emprunt auprès de'}} {{l.person}}</div><div class="metric">{{l.remaining}} / {{l.quantity}} à restituer</div><q-linear-progress :value="l.quantity>0?(l.quantity-l.remaining)/l.quantity:0" color="positive" rounded class="q-my-sm"/><div class="muted">Début : {{date(l.startedAt)}}<br/>Échéance : {{l.due||'Non définie'}}<br/>État au départ : {{condition(l.conditionStart)}}<br/>Lieu initial : {{loc(l.locationId)}}</div><q-badge v-if="l.remaining>0&&l.due&&l.due<day()" color="negative" class="q-mt-sm">En retard</q-badge><q-badge v-if="!l.remaining" color="positive" class="q-mt-sm">Terminé · {{date(l.closedAt)}}</q-badge><q-banner v-if="l.direction==='in'&&l.remaining>0&&!l.borrowedStocks" dense class="bg-orange-1 q-mt-sm">Provenance historique à rapprocher.</q-banner><div v-if="l.borrowedStocks&&l.remaining>0" class="q-mt-sm"><div class="text-weight-medium">Matériel emprunté par lieu</div><div v-for="(q,id) in l.borrowedStocks" :key="id" class="muted">{{loc(String(id))}} : {{q}}</div></div><q-expansion-item v-if="l.returns?.length" dense label="Historique des restitutions" class="q-mt-sm"><q-list separator><q-item v-for="(r,i) in l.returns" :key="i"><q-item-section>{{r.quantity}} · {{date(r.at)}}<q-item-label caption>{{loc(r.locationId)}} · {{condition(r.condition)}} {{r.note}}</q-item-label></q-item-section></q-item></q-list></q-expansion-item></q-card-section><q-card-actions v-if="l.remaining>0"><q-btn v-if="admin&&l.direction==='in'&&!l.borrowedStocks" flat color="primary" label="Rapprocher le stock" :disable="!ready" @click="emit('reconcile',l)" no-caps/><q-btn v-else flat color="primary" label="Restituer" :disable="!ready||(l.direction==='in'&&!l.borrowedStocks)||!!snapshot.articles.find(a=>a.id===l.articleId)?.needsReconciliation" @click="emit('return',l)" no-caps/></q-card-actions></q-card></div><q-banner v-if="!loans.length" class="bg-grey-2 q-mt-md">Aucun prêt correspondant.</q-banner>
+</template>
