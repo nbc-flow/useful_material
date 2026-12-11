@@ -46,6 +46,25 @@ function accountService(crypto){
   if(rows.length!==1||!fields.every(k=>rows[0][k]===result.record[k]))throw Error('Écriture de compte non confirmée');
   return {status:result.status,body:result.body};
  }
- return {evaluate,verify,publicRow,valid}
+ function manual(rows,c){
+  if(rows.some(r=>!valid(r))||new Set(rows.map(r=>r.username)).size!==rows.length||new Set(rows.map(r=>r.member_id)).size!==rows.length)return fail(503,'Référentiel des comptes incohérent');
+  const username=typeof c.username==='string'?c.username.trim().toLowerCase():'';
+  if(!/^[a-z0-9._-]{3,48}$/.test(username))return fail(422,'Identifiant invalide');
+  const target=rows.find(r=>r.username===username),password=crypto.randomBytes(18).toString('base64url');
+  if(c.mode==='create'){
+   const member_id=typeof c.member_id==='string'?c.member_id.trim():'';
+   if(!member_id||member_id.length>80||!['admin','member'].includes(c.role))return fail(422,'Compte invalide');
+   if(target||rows.some(r=>r.member_id===member_id))return fail(409,'Identifiant déjà utilisé');
+   return ok(hash({username,member_id,role:c.role,enabled:true},password),password,'insert',null,null);
+  }
+  if(!target)return fail(404,'Compte inconnu');
+  if(c.mode==='recover_admin'){
+   if(target.role!=='admin'||rows.some(r=>r.role==='admin'&&r.enabled))return fail(409,'Récupération uniquement si aucun administrateur actif');
+   return ok(hash({...clean(target),enabled:true},password),password,'update',Number(target.id),target.auth_version);
+  }
+  if(c.mode==='reset')return ok(hash(clean(target),password),password,'update',Number(target.id),target.auth_version);
+  return fail(400,'Mode de secours inconnu');
+ }
+ return {evaluate,verify,publicRow,valid,manual}
 }
 export { accountService };

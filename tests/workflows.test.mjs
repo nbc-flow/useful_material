@@ -12,7 +12,7 @@ const dir=new URL('../n8n/',import.meta.url),load=p=>JSON.parse(readFileSync(new
 const modelSource=readFileSync(new URL('../backend/model.mjs',import.meta.url),'utf8').replace(/\nexport \{ model \};\s*$/,'');
 const wbSource=readFileSync(new URL('../backend/workbook.mjs',import.meta.url),'utf8').replace(/\nexport \{ workbook \};\s*$/,'');
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-const names=['MAT-01-api.json','MAT-02-export.json','MAT-03-kdrive-upload.json','MAT-04-session-cleanup.json'];
+const names=['MAT-01-api.json','MAT-02-export.json','MAT-03-kdrive-upload.json','MAT-04-session-cleanup.json','MAT-05-create-member.json','MAT-06-health.json'];
 test('workflows : syntaxe, graphes, modules embarqués identiques',()=>{
  for(const file of names){const w=load(file);assert.equal(w.active,false);const ns=new Set(w.nodes.map(n=>n.name));for(const [name,c] of Object.entries(w.connections)){assert(ns.has(name));for(const e of c.main.flat())assert(ns.has(e.node))}
  for(const n of w.nodes.filter(n=>n.type.endsWith('.code'))){const c=n.parameters.jsCode;new AsyncFunction('$input','$','$json','$binary','require','Buffer',c);if(c.includes('function model()'))assert(c.includes(modelSource));if(n.name==='Build workbook')assert(c.includes(wbSource))}
@@ -145,3 +145,5 @@ test('sync isolée et marqueur unique, erreurs certaines libèrent le verrou',as
 test('health check non destructif',()=>{const w=load('MAT-06-health.json');assert(w.nodes.filter(n=>n.type.endsWith('.dataTable')).every(n=>n.parameters.operation==='get'));});
 
 test('lecture unique du marqueur malgré plusieurs événements',()=>{const w=load(names[2]);assert.equal(w.nodes.find(n=>n.name==='Read sync state').executeOnce,true);const h=load('MAT-06-health.json');assert.equal(h.nodes.find(n=>n.name==='Read sync').executeOnce,true);assert.equal(h.nodes.find(n=>n.name==='Read journal').executeOnce,true)});
+
+test('workflow de secours sans webhook public, verrou métier et écriture vérifiée',()=>{const w=load('MAT-05-create-member.json');assert(!w.nodes.some(n=>n.type.endsWith('.webhook')));assert.equal(w.connections['Confirm account write'].main[0][0].node,'Release write lock');assert.equal(w.nodes.find(n=>n.name==='Acquire write lock').parameters.filters.conditions.find(c=>c.keyName==='scope').keyValue,'write')});

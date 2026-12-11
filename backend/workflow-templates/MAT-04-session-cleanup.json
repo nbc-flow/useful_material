@@ -1,0 +1,197 @@
+{
+  "name": "MAT-04 - Nettoyage sessions et tentatives",
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000059",
+      "name": "Daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000060",
+      "name": "Read sessions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SESSIONS_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000061",
+      "name": "Expired sessions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(i=>typeof i.json.token_hash==='string'&&(!Number.isFinite(Date.parse(i.json.expires_at))||Date.parse(i.json.expires_at)<=Date.now())).map(i=>({json:{token_hash:i.json.token_hash}}));"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000062",
+      "name": "Delete expired",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SESSIONS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "token_hash",
+              "condition": "eq",
+              "keyValue": "={{ $json.token_hash }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001216",
+      "name": "Login cleanup every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000001217",
+      "name": "Delete old login attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        240,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_LOGIN_ATTEMPTS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "at_ms",
+              "condition": "lt",
+              "keyValue": "={{ Date.now() - 20 * 60000 }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Daily": {
+      "main": [
+        [
+          {
+            "node": "Read sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sessions": {
+      "main": [
+        [
+          {
+            "node": "Expired sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expired sessions": {
+      "main": [
+        [
+          {
+            "node": "Delete expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login cleanup every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Delete old login attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "tags": []
+}
