@@ -1,20 +1,17 @@
-# Useful Material — V1
+# Useful Material V2 — branche de développement
 
-Vue 3, TypeScript, Quasar, Vite et n8n Data Tables. Aucun serveur SQL ni credential PostgreSQL spécifique au projet. GitHub Pages publie uniquement le frontend statique ; les données et les comptes restent dans n8n. kDrive est une destination d'export facultative, pas un backend.
+Vue 3, TypeScript, Quasar, Vite et n8n Data Tables. Aucune base SQL dédiée, aucun nouveau conteneur ni dépendance applicative supplémentaire. Le frontend statique reste hébergé par GitHub Pages ; les données métier restent dans n8n. La branche main reste en V1 tant que la recette V2 n'est pas validée.
 
 ## Démarrage
+Node.js 22 récent. npm ci, npm run workflows:check, npm test, npm run build, npm run dev. Pour une recette locale, définir VITE_API_URL sur un webhook de recette distinct dans .env.local.
 
-Node.js 22 récent, npm ci, npm test, npm run build, npm run dev. Le pipeline Pages utilise l'URL publique https://n8n.altazur.fr/webhook/useful-material-v1 (variable VITE_API_URL facultative pour la remplacer). Voir [guide de déploiement](docs/deployment.md) et [revue de sécurité](docs/security-review.md).
+## Workflows
+Sources métier dans backend/, modèles JSON dans backend/workflow-templates/. npm run workflows:generate régénère les six JSON importables dans n8n/. npm run workflows:check détecte les écarts. Sept Data Tables : les six existantes et mat_settings. Les écritures et kDrive sont désactivés dans la configuration initiale.
 
-## Fonctionnalités
+## Documentation
+- [État de développement V2](docs/v2-status.md)
+- [Migration V2 et associations Data Tables](docs/migration-v2.md)
+- [Sauvegarde et restauration](docs/backup-v2.md)
+- [Migration V1.1 historique](docs/migration-v1.1.md)
 
-Comptes individuels, sessions serveur de 7 jours (jetons en mémoire uniquement), inventaire par lieu, transferts, prêts/retours, kits, historique et export XLSX à six onglets. Quatre workflows, six Data Tables. Catalogue vide. Les écritures et uploads kDrive sont désactivés dans les JSON jusqu'à recette réelle. Aucun token ni donnée privée dans GitHub.
-
-## V1.1
-[Migration et recette](docs/migration-v1.1.md) : écritures et export séparés, deux verrous, marqueur permanent, supervision MAT-06 facultative.
-
-## Disponibilité des kits
-L'onglet Kits distingue le potentiel global du nombre réalisable dans chaque emplacement, affiche les quantités requises, disponibles et manquantes, et identifie les composants limitants. Le calcul est dérivé du snapshot existant ; aucune modification des workflows ou des données n'est requise. Il s'agit de compositions virtuelles, pas d'un suivi de kits physiquement assemblés ou réservés. Les prêts et sorties groupés nécessitent une évolution atomique du backend et ne sont pas introduits par cette mise à jour.
-
-## V2 (branche de développement)
-Voir [état et migration V2](docs/v2-status.md). Génération : npm run workflows:generate ; contrôle : npm run workflows:check. Ne pas déployer cette alpha avant recette.
+Ne pas mélanger les workflows V1 et V2 après la première écriture V2. Aucun secret, token, compte réel ni donnée métier dans GitHub.
