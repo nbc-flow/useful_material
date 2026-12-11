@@ -132,7 +132,7 @@ function model(){
    h=legacyApply(t,e);if(action==='kit_save'){const k=t.kits.get(uuid(c.kit.id));k.archived=obj?.archived||false;for(const x of k.components)v2Quantity(t,t.articles.get(x.articleId),x.quantity)}
   }else{
    const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');
-   if(unresolved(t,a.id))fail('Emprunt historique à rapprocher avant tout mouvement');
+   if(unresolved(t,a.id)&&!(action==='adjust'&&e.role==='admin'))fail('Emprunt historique à rapprocher avant tout mouvement');
    const q=num(c.quantity,action==='adjust'),loc=uuid(c.locationId),current=a.stocks[loc]||0,own=ownAt(t,a,loc),borrowed=borrowedAt(t,a.id,loc);
    v2Quantity(t,a,q);if(own<0)fail('Stock emprunté incohérent');
    if(action==='adjust'){checkRevision(c.expectedRevision,a.revision);if(q<borrowed)fail('Correction inférieure au matériel à restituer')}

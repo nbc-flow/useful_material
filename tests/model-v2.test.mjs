@@ -27,3 +27,5 @@ test('correction concurrente et changement unité de kit refusés',()=>{
 })
 test('journal nul refusé mais table vide autorisée',()=>{assert.throws(()=>model().replay([{id:1,payload:null}]),/contenu absent/);assert.equal(model().replay([{}]).history.length,0)})
 test('historique V1 conserve une sortie empruntée historiquement acceptée',()=>{const s=model().replay([...initial,mv(4,'loan_in',2,{person:'A'},0),mv(5,'out',2,{},0)]);assert.equal(s.articles.get(a).stock,0);assert.equal(s.history.at(-1).accepted,true)})
+
+test('correction physique admin permet de rapprocher un emprunt historique manquant sans l’effacer',()=>{const old=mv(4,'loan_in',2,{person:'A'},0),out=mv(5,'out',2,{},0);const s=model().replay([...initial,old,out,mv(6,'adjust',2,{note:'Comptage physique vérifié',expectedRevision:id(105)}),row(7,{action:'reconcile_borrowed',articleId:a,loanId:id(104),allocations:{[l]:2},expectedRevision:id(106)})]);assert.equal(s.articles.get(a).stock,2);assert.equal(s.loans.get(id(104)).remaining,2);assert.equal(model().snapshot(s,{id:'x',role:'admin'},true).articles[0].needsReconciliation,false)});
