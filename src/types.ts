@@ -9,3 +9,6 @@ export interface Snapshot {apiVersion?:number;locations:Location[];syncStatus?:s
 export interface Command {action:string;requestId?:string;[key:string]:unknown}
 
 export interface HistoryPage {items:Movement[];page:number;pageSize:number;total:number;pages:number}
+
+export interface Account {username:string;member_id:string;role:Role;enabled:boolean;version:string;updatedAt:string|null}
+export interface SystemHealth {checkedAt:string;locks:{scope:string;status:string;acquiredAt?:string|null}[];journal:{status:string;revision:number|null;events:number|null;rejected:number|null;unresolved:number|null};sync:{status:string;revision:number|null;syncedAt:string|null};backup:{status:string};capacity:{status:string}}

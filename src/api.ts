@@ -1,4 +1,4 @@
-import type { Command, Snapshot, HistoryPage } from './types'
+import type { Command, Snapshot, HistoryPage, Account, SystemHealth } from './types'
 const url = (import.meta.env.VITE_API_URL || '').trim()
 export const configured = /^https:\/\//.test(url)
 export class ApiError extends Error { constructor(public status:number,message:string,public definitive=false){super(message)} }
@@ -20,3 +20,7 @@ export const revoke=(key:string)=>call<{revoked:boolean}>(key,{action:'logout'})
 
 export const historyList=async(key:string,filters:Command)=>{const h=await call<HistoryPage>(key,{...filters,action:'history_list'});if(!h||!Array.isArray(h.items)||!Number.isSafeInteger(h.pages)||!Number.isSafeInteger(h.page))throw new ApiError(0,'Historique invalide.');return h}
 export const exportWorkbook=async(key:string)=>{const r=await call<{fileName:string;base64:string}>(key,{action:'export_download'});if(!r||r.fileName!=='inventaire-materiel.xlsx'||typeof r.base64!=='string'||r.base64.length>12000000)throw new ApiError(0,'Export invalide.');const data=Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0));if(data[0]!==80||data[1]!==75)throw new ApiError(0,'Fichier Excel invalide.');return new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+
+export const accountList=async(key:string)=>{const r=await call<{accounts:Account[]}>(key,{action:'user_list'});if(!Array.isArray(r?.accounts))throw new ApiError(0,'Liste de comptes invalide.');return r.accounts}
+export const accountCommand=(key:string,c:Command)=>call<{account:Account;initialPassword?:string}>(key,{...c,requestId:crypto.randomUUID()})
+export const healthStatus=async(key:string)=>{const h=await call<SystemHealth>(key,{action:'health_status'});if(!h||!Array.isArray(h.locks)||!h.journal||!h.sync)throw new ApiError(0,'Supervision indisponible.');return h}

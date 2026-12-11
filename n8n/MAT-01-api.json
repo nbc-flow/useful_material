@@ -30,7 +30,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const crypto=require('crypto');const sha=s=>crypto.createHash('sha256').update(s).digest('hex');\nfunction canonical(b){\n const fields={article_save:['article','expectedRevision'],location_save:['location','expectedRevision'],kit_save:['kit','expectedRevision'],in:['articleId','locationId','quantity','note'],out:['articleId','locationId','quantity','note'],adjust:['articleId','locationId','quantity','note','expectedRevision'],loan_in:['articleId','locationId','quantity','note','person','due','condition'],loan_out:['articleId','locationId','quantity','note','person','due','condition'],return:['articleId','locationId','quantity','note','loanId','condition'],transfer:['articleId','locationId','toLocationId','quantity','note','loanId'],reconcile_borrowed:['articleId','loanId','allocations','expectedRevision'],resolve_pending:[]};\n const pick=(o,keys)=>{if(!o||typeof o!=='object'||Array.isArray(o))throw Error('Objet invalide');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(o,k)).map(k=>[k,o[k]]))};\n if(b.action==='history_list')return {action:b.action,...pick(b,['page','pageSize','query','articleId','operation','actor','locationId','from','to'])};\n if(b.action==='export_download')return {action:b.action};\n if(b.action==='snapshot'||b.action==='logout')return {action:b.action};\n if(typeof b.requestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.requestId))throw Error('Identifiant de demande invalide');\n const c={action:b.action,requestId:b.requestId.toLowerCase(),...pick(b,fields[b.action])};\n if(c.article)c.article=pick(c.article,['id','name','category','variant','unit','kind','owner','threshold','archived']);\n if(c.location)c.location=pick(c.location,['id','name']);\n if(c.kit){c.kit=pick(c.kit,['id','name','components']);if(!Array.isArray(c.kit.components)||c.kit.components.length>50)throw Error('Composition invalide');c.kit.components=c.kit.components.map(v=>pick(v,['articleId','quantity']))}\n return c;\n}\nconst b=$json.body,h=$json.headers||{};const bad=(status,error)=>[{json:{valid:false,status,body:{ok:false,error}}}];\nif(!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>12000)return bad(400,'Requête invalide');\nif(b.action==='login'){if(typeof b.username!=='string'||!/^[a-z0-9._-]{3,48}$/i.test(b.username.trim())||typeof b.password!=='string'||b.password.length<12||Buffer.byteLength(b.password,'utf8')>256)return bad(401,'Identifiants invalides');const username=b.username.trim().toLowerCase();return [{json:{valid:true,login:true,username,password:b.password,login_bucket:sha(username)}}]}\nif(!['snapshot','logout','history_list','export_download','article_save','kit_save','location_save','in','out','adjust','loan_in','loan_out','return','transfer','reconcile_borrowed','resolve_pending'].includes(b.action))return bad(400,'Requête invalide');\nconst token=String(h.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!token)return bad(401,'Accès refusé');\ntry{return [{json:{valid:true,login:false,token_hash:sha(token),command:canonical(b)}}]}catch{return bad(400,'Requête invalide')}"
+        "jsCode": "const crypto=require('crypto');const sha=s=>crypto.createHash('sha256').update(s).digest('hex');\nfunction canonical(b){\n const fields={user_create:['username','member_id','role'],user_update:['username','role','enabled','expectedVersion'],user_reset_password:['username','expectedVersion'],user_revoke_sessions:['username','expectedVersion'],change_password:['currentPassword','newPassword'],article_save:['article','expectedRevision'],location_save:['location','expectedRevision'],kit_save:['kit','expectedRevision'],in:['articleId','locationId','quantity','note'],out:['articleId','locationId','quantity','note'],adjust:['articleId','locationId','quantity','note','expectedRevision'],loan_in:['articleId','locationId','quantity','note','person','due','condition'],loan_out:['articleId','locationId','quantity','note','person','due','condition'],return:['articleId','locationId','quantity','note','loanId','condition'],transfer:['articleId','locationId','toLocationId','quantity','note','loanId'],reconcile_borrowed:['articleId','loanId','allocations','expectedRevision'],resolve_pending:[]};\n const pick=(o,keys)=>{if(!o||typeof o!=='object'||Array.isArray(o))throw Error('Objet invalide');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(o,k)).map(k=>[k,o[k]]))};\n if(b.action==='history_list')return {action:b.action,...pick(b,['page','pageSize','query','articleId','operation','actor','locationId','from','to'])};\n if(['export_download','user_list','health_status'].includes(b.action))return {action:b.action};\n if(b.action==='snapshot'||b.action==='logout')return {action:b.action};\n if(typeof b.requestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.requestId))throw Error('Identifiant de demande invalide');\n const c={action:b.action,requestId:b.requestId.toLowerCase(),...pick(b,fields[b.action])};\n if(c.article)c.article=pick(c.article,['id','name','category','variant','unit','kind','owner','threshold','archived']);\n if(c.location)c.location=pick(c.location,['id','name']);\n if(c.kit){c.kit=pick(c.kit,['id','name','components']);if(!Array.isArray(c.kit.components)||c.kit.components.length>50)throw Error('Composition invalide');c.kit.components=c.kit.components.map(v=>pick(v,['articleId','quantity']))}\n return c;\n}\nconst b=$json.body,h=$json.headers||{};const bad=(status,error)=>[{json:{valid:false,status,body:{ok:false,error}}}];\nif(!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>12000)return bad(400,'Requête invalide');\nif(b.action==='login'){if(typeof b.username!=='string'||!/^[a-z0-9._-]{3,48}$/i.test(b.username.trim())||typeof b.password!=='string'||b.password.length<12||Buffer.byteLength(b.password,'utf8')>256)return bad(401,'Identifiants invalides');const username=b.username.trim().toLowerCase();return [{json:{valid:true,login:true,username,password:b.password,login_bucket:sha(username)}}]}\nif(!['snapshot','logout','history_list','export_download','user_list','health_status','user_create','user_update','user_reset_password','user_revoke_sessions','change_password','article_save','kit_save','location_save','in','out','adjust','loan_in','loan_out','return','transfer','reconcile_borrowed','resolve_pending'].includes(b.action))return bad(400,'Requête invalide');\nconst token=String(h.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!token)return bad(401,'Accès refusé');\ntry{return [{json:{valid:true,login:false,token_hash:sha(token),command:canonical(b)}}]}catch{return bad(400,'Requête invalide')}"
       }
     },
     {
@@ -515,7 +515,7 @@
           "conditions": [
             {
               "id": "b1000000-0000-4000-8000-000000000020",
-              "leftValue": "={{ ['snapshot','history_list','export_download'].includes($('Request guard').first().json.command.action) }}",
+              "leftValue": "={{ ['snapshot','history_list','export_download','user_list','health_status'].includes($('Request guard').first().json.command.action) }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -777,7 +777,7 @@
         100
       ],
       "parameters": {
-        "jsCode": "if($json.released!==true)throw Error('Verrou métier non libéré');let r;for(const name of ['Before append failed','Confirm persisted','Evaluate command']){try{if($(name).isExecuted){r=$(name).first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok)r.body.data.syncStatus='independent';return [{json:r}];"
+        "jsCode": "if($json.released!==true)throw Error('Verrou métier non libéré');let r;for(const name of ['Before append failed','Confirm account write','Evaluate account command','Confirm persisted','Evaluate command','Recheck write actor']){try{if($(name).isExecuted){r=$(name).first().json;break}}catch{}}if(!r?.body)throw Error('Réponse perdue');if(r.body.ok)r.body.data.syncStatus='independent';return [{json:{status:r.status,body:r.body}}];"
       },
       "onError": "continueErrorOutput"
     },
@@ -1210,6 +1210,720 @@
       "parameters": {
         "jsCode": "return [{json:{status:503,body:{ok:false,error:'Verrou mal configuré ou indisponible. Contactez un administrateur.'}}}];"
       }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002002",
+      "name": "Account list?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002001",
+              "leftValue": "={{ $('Request guard').first().json.command.action === 'user_list' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002004",
+      "name": "Health requested?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002003",
+              "leftValue": "={{ $('Request guard').first().json.command.action === 'health_status' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002006",
+      "name": "Admin read permitted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        -480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002005",
+              "leftValue": "={{ $('Authorize').first().json.member.role === 'admin' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002008",
+      "name": "Read accounts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        -480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002007",
+              "leftValue": "={{ $('Request guard').first().json.command.action === 'user_list' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002009",
+      "name": "Admin read denied",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        -680
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:403,body:{ok:false,error:'Accès réservé aux administrateurs'}}}];"
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002010",
+      "name": "Read accounts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3280,
+        -600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002011",
+      "name": "Account list response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3500,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "function accountService(crypto){\n const fields=['username','member_id','role','salt','password_hash','auth_version','enabled'];\n const policy={N:32768,r:8,p:3,maxmem:128*1024*1024};\n const fail=(status,error)=>({status,body:{ok:false,error},mutate:false});\n const ok=(record,initialPassword,op,id,expectedVersion)=>({status:200,body:{ok:true,data:{account:publicRow(record),...(initialPassword?{initialPassword}:{})}},record,mutate:true,op,id,expectedVersion});\n const publicRow=r=>({username:r.username,member_id:r.member_id,role:r.role,enabled:r.enabled,version:r.auth_version,updatedAt:r.updatedAt||null});\n const valid=r=>r&&typeof r.username==='string'&&/^[a-z0-9._-]{3,48}$/.test(r.username)&&typeof r.member_id==='string'&&r.member_id.length>0&&r.member_id.length<=80&&['admin','member'].includes(r.role)&&typeof r.enabled==='boolean'&&typeof r.auth_version==='string'&&r.auth_version.length>0&&/^[a-f0-9]{32}$/.test(r.salt||'')&&/^[a-f0-9]{64}$/.test(r.password_hash||'')&&Number.isSafeInteger(Number(r.id))&&Number(r.id)>0;\n const clean=r=>Object.fromEntries(fields.map(k=>[k,r[k]]));\n const validPassword=p=>typeof p==='string'&&p.length>=12&&Buffer.byteLength(p,'utf8')<=256;\n function hash(record,password){const salt=crypto.randomBytes(16);return {...record,salt:salt.toString('hex'),password_hash:crypto.scryptSync(password,salt,32,policy).toString('hex'),auth_version:crypto.randomUUID()}}\n function evaluate(rows,session,c,writeEnabled){\n  if(rows.some(r=>!valid(r))||new Set(rows.map(r=>r.username)).size!==rows.length||new Set(rows.map(r=>r.member_id)).size!==rows.length)return fail(503,'Référentiel des comptes incohérent');\n  const actor=rows.find(r=>r.username===session.username);\n  if(!actor||!actor.enabled||actor.auth_version!==session.auth_version)return fail(401,'Session expirée ou accès révoqué');\n  if(!writeEnabled)return fail(503,'Écritures désactivées');\n  if(c.action==='change_password'){\n   if(!validPassword(c.currentPassword)||!validPassword(c.newPassword)||c.currentPassword===c.newPassword)return fail(422,'Mot de passe invalide : 12 caractères minimum, différent du précédent');\n   const actual=crypto.scryptSync(c.currentPassword,Buffer.from(actor.salt,'hex'),32,policy);\n   if(!crypto.timingSafeEqual(actual,Buffer.from(actor.password_hash,'hex')))return fail(401,'Mot de passe actuel incorrect');\n   return ok(hash(clean(actor),c.newPassword),null,'update',Number(actor.id),actor.auth_version);\n  }\n  if(actor.role!=='admin')return fail(403,'Accès réservé aux administrateurs');\n  const username=typeof c.username==='string'?c.username.trim().toLowerCase():'';\n  if(!/^[a-z0-9._-]{3,48}$/.test(username))return fail(422,'Identifiant invalide');\n  const target=rows.find(r=>r.username===username);\n  if(c.action==='user_create'){\n   const member_id=typeof c.member_id==='string'?c.member_id.trim():'';\n   if(!member_id||member_id.length>80||!['admin','member'].includes(c.role))return fail(422,'Compte invalide');\n   if(target||rows.some(r=>r.member_id===member_id))return fail(409,'Identifiant déjà utilisé');\n   const password=crypto.randomBytes(18).toString('base64url');\n   return ok(hash({username,member_id,role:c.role,enabled:true},password),password,'insert',null,null);\n  }\n  if(!target)return fail(404,'Compte inconnu');\n  if(typeof c.expectedVersion!=='string'||c.expectedVersion!==target.auth_version)return fail(409,'Compte modifié : actualisez la liste');\n  let next={...clean(target),auth_version:crypto.randomUUID()},password=null;\n  if(c.action==='user_update'){\n   if(!['admin','member'].includes(c.role)||typeof c.enabled!=='boolean')return fail(422,'Rôle ou statut invalide');\n   if(target.role==='admin'&&target.enabled&&(!c.enabled||c.role!=='admin')&&rows.filter(r=>r.role==='admin'&&r.enabled).length===1)return fail(409,'Le dernier administrateur doit rester actif');\n   next={...next,role:c.role,enabled:c.enabled};\n  }else if(c.action==='user_reset_password'){\n   password=crypto.randomBytes(18).toString('base64url');next=hash(next,password);\n  }else if(c.action!=='user_revoke_sessions')return fail(400,'Action inconnue');\n  return ok(next,password,'update',Number(target.id),target.auth_version);\n }\n function verify(rows,result){\n  if(rows.length!==1||!fields.every(k=>rows[0][k]===result.record[k]))throw Error('Écriture de compte non confirmée');\n  return {status:result.status,body:result.body};\n }\n return {evaluate,verify,publicRow,valid}\n}\nconst svc=accountService(require('crypto')),rows=$input.all().map(i=>i.json).filter(r=>r.id!==undefined);\nif(rows.some(r=>!svc.valid(r)))return [{json:{status:503,body:{ok:false,error:'Référentiel des comptes incohérent'}}}];\nreturn [{json:{status:200,body:{ok:true,data:{accounts:rows.map(svc.publicRow).sort((a,b)=>a.username.localeCompare(b.username))}}}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002012",
+      "name": "Read health control",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3280,
+        -350
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_CONTROL_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002013",
+      "name": "Read health sync",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3500,
+        -350
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SYNC_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002014",
+      "name": "Read health journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3720,
+        -350
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_JOURNAL_TABLE_ID"
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002015",
+      "name": "Health response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        -350
+      ],
+      "parameters": {
+        "jsCode": "function model(){\n const fail=(m)=>{throw new Error(m)};\n const str=(v,max=120,required=false)=>{if(typeof v!=='string')fail('Texte invalide');const t=v.trim();if(t.length>max||(required&&!t))fail('Champ texte invalide');return t};\n const num=(v,zero=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v>(1e7)||v<(zero?0:0.000001))fail('Quantité invalide');return Math.round(v*1e6)/1e6};\n const uuid=(v)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))fail('Identifiant invalide');return v.toLowerCase()};\n const round=v=>Math.round(v*1e6)/1e6;\n const integerUnit=a=>a.kind==='equipment'||/^(unit[eé]s?|exemplaires?|pi[eè]ces?)$/i.test(a.unit.trim());\n const checkQuantity=(a,q)=>{if(integerUnit(a)&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité');};\n const key=s=>s.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();\n function legacyApply(s,e){\n  const c=e.command; const action=c.action;\n  if(action==='location_save'){\n   if(e.role!=='admin')fail('Emplacement réservé aux administrateurs');\n   const l=c.location||{},id=uuid(l.id),name=str(l.name,100,true);\n   if([...s.locations.values()].some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()))fail('Nom d’emplacement déjà utilisé');\n   s.locations.set(id,{id,name});return {locationId:id,note:name};\n  }\n  if(action==='article_save'){\n   const a=c.article||{},id=uuid(a.id),old=s.articles.get(id);\n   if(e.role!=='admin'&&(old||a.archived))fail('Modification réservée aux administrateurs');\n   if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');\n   if(typeof a.archived!=='boolean')fail('Statut invalide');\n   if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');\n   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');\n   const next={id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived};\n   checkQuantity(next,next.threshold);\n   const fields=['name','category','variant','unit','owner','kind'];\n   if(!next.archived&&[...s.articles.values()].some(x=>x.id!==id&&!x.archived&&fields.every(k=>key(x[k])===key(next[k]))))fail('Une référence identique existe déjà');\n   s.articles.set(id,next);return {articleId:id,note:next.archived?'Référence archivée':old?'Référence modifiée':'Référence créée'};\n  }\n  if(action==='kit_save'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=c.kit||{},id=uuid(k.id);\n   if(!Array.isArray(k.components)||k.components.length<1||k.components.length>50)fail('Composition invalide');\n   const seen=new Set(),components=k.components.map(x=>{const articleId=uuid(x.articleId);if(!s.articles.has(articleId)||s.articles.get(articleId).archived||seen.has(articleId))fail('Composant absent ou en double');seen.add(articleId);const quantity=num(x.quantity);checkQuantity(s.articles.get(articleId),quantity);return {articleId,quantity}});\n   const name=str(k.name,120,true);s.kits.set(id,{id,name,components});return {note:name};\n  }\n  if(!['in','out','loan_in','loan_out','return','adjust','transfer'].includes(action))fail('Action inconnue');\n  const id=uuid(c.articleId),a=s.articles.get(id);if(!a||a.archived)fail('Référence inexistante ou archivée');\n  const q=num(c.quantity,action==='adjust'), note=str(c.note||'',300);\n  checkQuantity(a,q);\n  const locationId=uuid(c.locationId);if(!s.locations.has(locationId))fail('Emplacement inconnu');\n  const current=a.stocks[locationId]||0;\n  if(action==='transfer'){\n   const to=uuid(c.toLocationId);if(to===locationId||!s.locations.has(to))fail('Destination invalide');\n   if(q>current)fail('Stock insuffisant à cet emplacement');\n   a.stocks[locationId]=round(current-q);a.stocks[to]=round((a.stocks[to]||0)+q);\n   return {articleId:id,quantity:q,note,locationId,toLocationId:to,delta:0};\n  }\n  let delta=0,loan=null,close=null;\n  if(action==='in')delta=q;\n  if(action==='out')delta=-q;\n  if(action==='adjust'){if(e.role!=='admin')fail('Correction réservée aux administrateurs');if(!note)fail('Motif de correction obligatoire');delta=q-current}\n  if(action==='loan_in'||action==='loan_out'){\n   if(a.kind!=='equipment')fail('Prêt réservé aux équipements');\n   const due=str(c.due||'',10);if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due))fail('Date invalide');\n   loan={id:e.id,articleId:id,direction:action==='loan_out'?'out':'in',person:str(c.person,80,true),due,remaining:q,quantity:q,note,locationId};delta=action==='loan_out'?-q:q;\n  }\n  if(action==='return'){const l=s.loans.get(uuid(c.loanId));if(!l||l.articleId!==id||q>l.remaining)fail('Restitution supérieure au prêt restant ou prêt inconnu');close={...l,remaining:round(l.remaining-q)};delta=l.direction==='out'?q:-q}\n  if(round(current+delta)<0||round(a.stock+delta)>1e7)fail('Stock insuffisant à cet emplacement ou hors limites');\n  a.stocks[locationId]=round(current+delta);a.stock=round(a.stock+delta);if(loan)s.loans.set(loan.id,loan);if(close)s.loans.set(close.id,close);\n  return {articleId:id,quantity:q,note,locationId,delta};\n }\n\n // Preserve V1 replay. Never guess the provenance of outstanding historical loans.\n const copy=v=>JSON.parse(JSON.stringify(v));\n const cloneMap=m=>new Map([...m].map(([k,v])=>[k,copy(v)]));\n const incoming=(s,id)=>[...s.loans.values()].filter(l=>l.articleId===id&&l.direction==='in'&&l.remaining>0);\n const unresolved=(s,id)=>incoming(s,id).some(l=>!l.borrowedStocks);\n const borrowedAt=(s,id,loc)=>round(incoming(s,id).reduce((n,l)=>n+(l.borrowedStocks?.[loc]||0),0));\n const ownAt=(s,a,loc)=>round((a.stocks[loc]||0)-borrowedAt(s,a.id,loc));\n const checkRevision=(expected,current)=>{if(typeof expected!=='string'||expected!==current)fail('REVISION_CONFLICT')};\n function annotate(s,e,h){\n  if(h.articleId){const a=s.articles.get(h.articleId);if(a)a.revision=e.id}\n  if(e.command.action==='location_save'){const l=s.locations.get(uuid(e.command.location.id));if(l)l.revision=e.id}\n  if(e.command.action==='kit_save'){const k=s.kits.get(uuid(e.command.kit.id));if(k)k.revision=e.id}\n  if(['loan_in','loan_out'].includes(e.command.action)){const l=s.loans.get(e.id);if(l){l.startedAt=e.at;l.conditionStart=e.command.condition||null;l.revision=e.id;l.returns=[]}}\n  if(e.command.action==='return'){const l=s.loans.get(uuid(e.command.loanId));if(l){l.returns=[...(l.returns||[]),{at:e.at,quantity:e.command.quantity,locationId:e.command.locationId,condition:e.command.condition||null,note:e.command.note||''}];l.revision=e.id;if(!l.remaining)l.closedAt=e.at}}\n }\n function apply(s,e){\n  if(e.v===undefined||e.v===1){const h=legacyApply(s,e);annotate(s,e,h);return h}\n  if(e.v!==2)fail('Version événement inconnue');\n  const c=e.command,action=c.action;\n  // Validate on disposable copies: rejected V2 events cannot partially mutate state.\n  const t={...s,articles:cloneMap(s.articles),loans:cloneMap(s.loans),kits:cloneMap(s.kits),locations:cloneMap(s.locations)};\n  let h;\n  if(action==='reconcile_borrowed'){\n   if(e.role!=='admin')fail('Accès réservé aux administrateurs');\n   const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');\n   checkRevision(c.expectedRevision,a.revision);\n   const loan=t.loans.get(uuid(c.loanId));if(!loan||loan.articleId!==a.id||loan.direction!=='in'||loan.remaining<=0||loan.borrowedStocks)fail('Emprunt non rapprochable');\n   if(!c.allocations||typeof c.allocations!=='object'||Array.isArray(c.allocations))fail('Répartition invalide');\n   const allocations={};let sum=0;\n   for(const [loc,value] of Object.entries(c.allocations)){if(uuid(loc)!==loc||!t.locations.has(loc))fail('Emplacement inconnu');const q=num(value,true);checkQuantity(a,q);if(q>ownAt(t,a,loc))fail('Quantité à rapprocher supérieure au stock physique');allocations[loc]=q;sum=round(sum+q)}\n   if(sum!==loan.remaining)fail('Répartition différente de la quantité à restituer');\n   loan.borrowedStocks=allocations;loan.revision=e.id;h={articleId:a.id,note:'Rapprochement de provenance',quantity:sum,delta:0};\n  }else if(action==='article_save'){\n   const a=t.articles.get(uuid(c.article?.id));if(a){checkRevision(c.expectedRevision,a.revision);if((a.kind!==c.article.kind||a.unit!==c.article.unit)&&[...t.kits.values()].some(k=>k.components.some(x=>x.articleId===a.id)))fail('Référence utilisée dans un kit')}\n   h=legacyApply(t,e);\n  }else if(action==='location_save'||action==='kit_save'){\n   const obj=action==='location_save'?t.locations.get(uuid(c.location?.id)):t.kits.get(uuid(c.kit?.id));if(obj)checkRevision(c.expectedRevision,obj.revision);\n   h=legacyApply(t,e);\n  }else{\n   const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');\n   if(unresolved(t,a.id))fail('Emprunt historique à rapprocher avant tout mouvement');\n   const q=num(c.quantity,action==='adjust'),loc=uuid(c.locationId),current=a.stocks[loc]||0,own=ownAt(t,a,loc),borrowed=borrowedAt(t,a.id,loc);\n   if(own<0)fail('Stock emprunté incohérent');\n   if(action==='adjust'){checkRevision(c.expectedRevision,a.revision);if(q<borrowed)fail('Correction inférieure au matériel à restituer')}\n   if(['out','loan_out'].includes(action)&&q>own)fail('Stock propre insuffisant : matériel emprunté protégé');\n   let movedLoan=null;\n   if(action==='transfer'){\n    if(c.loanId){movedLoan=t.loans.get(uuid(c.loanId));if(!movedLoan||movedLoan.direction!=='in'||movedLoan.articleId!==a.id||q>(movedLoan.borrowedStocks?.[loc]||0))fail('Quantité empruntée insuffisante à cet emplacement')}\n    else if(q>own)fail('Stock propre insuffisant : sélectionner un emprunt pour le transfert');\n   }\n   if(['loan_in','loan_out','return'].includes(action)&&!['good','used','damaged','unknown'].includes(c.condition))fail('État du matériel requis');\n   const returned=action==='return'?t.loans.get(uuid(c.loanId)):null;\n   if(returned?.direction==='in'&&q>(returned.borrowedStocks?.[loc]||0))fail('Emprunt indisponible à cet emplacement');\n   h=legacyApply(t,e);\n   if(action==='loan_in')t.loans.get(e.id).borrowedStocks={[loc]:q};\n   if(movedLoan){const to=uuid(c.toLocationId);movedLoan.borrowedStocks[loc]=round(movedLoan.borrowedStocks[loc]-q);movedLoan.borrowedStocks[to]=round((movedLoan.borrowedStocks[to]||0)+q);movedLoan.revision=e.id}\n   if(returned?.direction==='in'){const l=t.loans.get(returned.id);l.borrowedStocks[loc]=round(l.borrowedStocks[loc]-q)}\n   h.before=current;h.after=t.articles.get(a.id).stocks[loc]||0;\n  }\n  annotate(t,e,h);\n  for(const name of ['articles','loans','kits','locations'])s[name]=t[name];\n  return h;\n }\n\n function replay(rows){\n  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};\n  if(rows.some(r=>r&&r.id!==undefined&&typeof r.payload!=='string'))fail('Journal corrompu : contenu absent');\n  const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));\n  const rowIds=new Map();\n  for(const row of ordered){\n   const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);\n   let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}\n   if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');\n   if(e.v!==undefined&&e.v!==1&&e.v!==2)fail('Version événement inconnue');e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||prior.event.v!==e.v||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}\n   const h={id:e.id,revision:rowId,action:e.command.action,actor:e.actor,at:e.at,accepted:false};\n   if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}\n   s.history.push(h);s.seen.set(e.id,{event:e,result:h})\n  }return s;\n }\n function snapshot(s,member,writeEnabled){\n  return {locations:[...s.locations.values()],articles:[...s.articles.values()].map(a=>{const needsReconciliation=unresolved(s,a.id);const borrowedStocks=Object.fromEntries([...s.locations.keys()].map(loc=>[loc,borrowedAt(s,a.id,loc)]));const ownStocks=needsReconciliation?null:Object.fromEntries([...s.locations.keys()].map(loc=>[loc,ownAt(s,a,loc)]));return {...a,needsReconciliation,borrowedStocks,ownStocks}}),loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),apiVersion:2,member,writeEnabled};\n }\n return {apply,replay,snapshot,uuid};\n}\nconst now=Date.now(),controls=$('Read health control').all().map(i=>i.json),sync=$('Read health sync').all().map(i=>i.json).filter(r=>r.scope==='inventory'),rows=$input.all().map(i=>i.json);\nconst locks=['write','sync'].map(scope=>{const rs=controls.filter(r=>r.scope===scope);if(rs.length!==1)return {scope,status:'invalid'};const r=rs[0];if(r.owner==='FREE')return {scope,status:'free'};const t=Date.parse(r.acquired_at||'');return {scope,status:!Number.isFinite(t)||t>now+60000||now-t>(scope==='write'?60000:180000)?'stale':'busy',acquiredAt:r.acquired_at||null}});\nlet journal={status:'invalid',revision:null,events:null,rejected:null,unresolved:null};\ntry{const s=model().replay(rows),snap=model().snapshot(s,{id:'health',role:'admin'},false);journal={status:s.history.some(h=>!h.accepted&&!h.cancelled)?'degraded':'ok',revision:s.history.reduce((n,h)=>Math.max(n,h.revision||0),0),events:s.history.length,rejected:s.history.filter(h=>!h.accepted&&!h.cancelled).length,unresolved:snap.articles.filter(a=>a.needsReconciliation).length}}catch{}\nconst marker=sync.length===1&&Number.isSafeInteger(sync[0].revision)?sync[0]:null;\nconst state=marker&&journal.revision!==null&&marker.revision>=-1&&marker.revision<=journal.revision?(marker.revision===journal.revision?'up-to-date':'pending'):'unknown';\nreturn [{json:{status:200,body:{ok:true,data:{checkedAt:new Date(now).toISOString(),locks,journal,sync:{status:state,revision:marker?.revision??null,syncedAt:marker?.synced_at||null},backup:{status:'unverified'},capacity:{status:'unverified'}}}}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002016",
+      "name": "Admin read failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4160,
+        -650
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{status:503,body:{ok:false,error:'Lecture administrative indisponible'}}}];"
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002017",
+      "name": "Read current actor",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        350
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "condition": "eq",
+              "keyValue": "={{ $('Check session').first().json.username }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002018",
+      "name": "Recheck write actor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3020,
+        350
+      ],
+      "parameters": {
+        "jsCode": "const session=$('Check session').first().json,original=$('Authorize').first().json.member,rows=$input.all().map(i=>i.json).filter(r=>r.username===session.username),r=rows[0];\nconst ok=rows.length===1&&r.enabled===true&&r.auth_version===session.auth_version&&r.member_id===original.id&&r.role===original.role;\nreturn [{json:ok?{authorized:true}:{authorized:false,status:401,body:{ok:false,error:'Session révoquée'}}}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002020",
+      "name": "Write actor valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3240,
+        350
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002019",
+              "leftValue": "={{ $json.authorized === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002022",
+      "name": "Account mutation requested?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3460,
+        350
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002021",
+              "leftValue": "={{ ['user_create','user_update','user_reset_password','user_revoke_sessions','change_password'].includes($('Request guard').first().json.command.action) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002023",
+      "name": "Read accounts for update",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3680,
+        580
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002024",
+      "name": "Evaluate account command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3900,
+        580
+      ],
+      "parameters": {
+        "jsCode": "function accountService(crypto){\n const fields=['username','member_id','role','salt','password_hash','auth_version','enabled'];\n const policy={N:32768,r:8,p:3,maxmem:128*1024*1024};\n const fail=(status,error)=>({status,body:{ok:false,error},mutate:false});\n const ok=(record,initialPassword,op,id,expectedVersion)=>({status:200,body:{ok:true,data:{account:publicRow(record),...(initialPassword?{initialPassword}:{})}},record,mutate:true,op,id,expectedVersion});\n const publicRow=r=>({username:r.username,member_id:r.member_id,role:r.role,enabled:r.enabled,version:r.auth_version,updatedAt:r.updatedAt||null});\n const valid=r=>r&&typeof r.username==='string'&&/^[a-z0-9._-]{3,48}$/.test(r.username)&&typeof r.member_id==='string'&&r.member_id.length>0&&r.member_id.length<=80&&['admin','member'].includes(r.role)&&typeof r.enabled==='boolean'&&typeof r.auth_version==='string'&&r.auth_version.length>0&&/^[a-f0-9]{32}$/.test(r.salt||'')&&/^[a-f0-9]{64}$/.test(r.password_hash||'')&&Number.isSafeInteger(Number(r.id))&&Number(r.id)>0;\n const clean=r=>Object.fromEntries(fields.map(k=>[k,r[k]]));\n const validPassword=p=>typeof p==='string'&&p.length>=12&&Buffer.byteLength(p,'utf8')<=256;\n function hash(record,password){const salt=crypto.randomBytes(16);return {...record,salt:salt.toString('hex'),password_hash:crypto.scryptSync(password,salt,32,policy).toString('hex'),auth_version:crypto.randomUUID()}}\n function evaluate(rows,session,c,writeEnabled){\n  if(rows.some(r=>!valid(r))||new Set(rows.map(r=>r.username)).size!==rows.length||new Set(rows.map(r=>r.member_id)).size!==rows.length)return fail(503,'Référentiel des comptes incohérent');\n  const actor=rows.find(r=>r.username===session.username);\n  if(!actor||!actor.enabled||actor.auth_version!==session.auth_version)return fail(401,'Session expirée ou accès révoqué');\n  if(!writeEnabled)return fail(503,'Écritures désactivées');\n  if(c.action==='change_password'){\n   if(!validPassword(c.currentPassword)||!validPassword(c.newPassword)||c.currentPassword===c.newPassword)return fail(422,'Mot de passe invalide : 12 caractères minimum, différent du précédent');\n   const actual=crypto.scryptSync(c.currentPassword,Buffer.from(actor.salt,'hex'),32,policy);\n   if(!crypto.timingSafeEqual(actual,Buffer.from(actor.password_hash,'hex')))return fail(401,'Mot de passe actuel incorrect');\n   return ok(hash(clean(actor),c.newPassword),null,'update',Number(actor.id),actor.auth_version);\n  }\n  if(actor.role!=='admin')return fail(403,'Accès réservé aux administrateurs');\n  const username=typeof c.username==='string'?c.username.trim().toLowerCase():'';\n  if(!/^[a-z0-9._-]{3,48}$/.test(username))return fail(422,'Identifiant invalide');\n  const target=rows.find(r=>r.username===username);\n  if(c.action==='user_create'){\n   const member_id=typeof c.member_id==='string'?c.member_id.trim():'';\n   if(!member_id||member_id.length>80||!['admin','member'].includes(c.role))return fail(422,'Compte invalide');\n   if(target||rows.some(r=>r.member_id===member_id))return fail(409,'Identifiant déjà utilisé');\n   const password=crypto.randomBytes(18).toString('base64url');\n   return ok(hash({username,member_id,role:c.role,enabled:true},password),password,'insert',null,null);\n  }\n  if(!target)return fail(404,'Compte inconnu');\n  if(typeof c.expectedVersion!=='string'||c.expectedVersion!==target.auth_version)return fail(409,'Compte modifié : actualisez la liste');\n  let next={...clean(target),auth_version:crypto.randomUUID()},password=null;\n  if(c.action==='user_update'){\n   if(!['admin','member'].includes(c.role)||typeof c.enabled!=='boolean')return fail(422,'Rôle ou statut invalide');\n   if(target.role==='admin'&&target.enabled&&(!c.enabled||c.role!=='admin')&&rows.filter(r=>r.role==='admin'&&r.enabled).length===1)return fail(409,'Le dernier administrateur doit rester actif');\n   next={...next,role:c.role,enabled:c.enabled};\n  }else if(c.action==='user_reset_password'){\n   password=crypto.randomBytes(18).toString('base64url');next=hash(next,password);\n  }else if(c.action!=='user_revoke_sessions')return fail(400,'Action inconnue');\n  return ok(next,password,'update',Number(target.id),target.auth_version);\n }\n function verify(rows,result){\n  if(rows.length!==1||!fields.every(k=>rows[0][k]===result.record[k]))throw Error('Écriture de compte non confirmée');\n  return {status:result.status,body:result.body};\n }\n return {evaluate,verify,publicRow,valid}\n}\nconst WRITE_ENABLED=false;\nconst svc=accountService(require('crypto'));\nreturn [{json:svc.evaluate($input.all().map(i=>i.json).filter(r=>r.id!==undefined),$('Check session').first().json,$('Request guard').first().json.command,WRITE_ENABLED)}];"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002026",
+      "name": "Persist account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4120,
+        580
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002025",
+              "leftValue": "={{ $json.mutate === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002028",
+      "name": "Create account?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4340,
+        580
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2200000-0000-4000-8000-000000002027",
+              "leftValue": "={{ $json.op === 'insert' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002029",
+      "name": "Insert account",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        480
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('Evaluate account command').first().json.record.username }}",
+            "member_id": "={{ $('Evaluate account command').first().json.record.member_id }}",
+            "role": "={{ $('Evaluate account command').first().json.record.role }}",
+            "salt": "={{ $('Evaluate account command').first().json.record.salt }}",
+            "password_hash": "={{ $('Evaluate account command').first().json.record.password_hash }}",
+            "auth_version": "={{ $('Evaluate account command').first().json.record.auth_version }}",
+            "enabled": "={{ $('Evaluate account command').first().json.record.enabled }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "member_id",
+              "displayName": "member_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "salt",
+              "displayName": "salt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "password_hash",
+              "displayName": "password_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "auth_version",
+              "displayName": "auth_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "enabled",
+              "displayName": "enabled",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002030",
+      "name": "Update account",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_MEMBERS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Evaluate account command').first().json.id }}"
+            },
+            {
+              "keyName": "auth_version",
+              "condition": "eq",
+              "keyValue": "={{ $('Evaluate account command').first().json.expectedVersion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "role": "={{ $('Evaluate account command').first().json.record.role }}",
+            "salt": "={{ $('Evaluate account command').first().json.record.salt }}",
+            "password_hash": "={{ $('Evaluate account command').first().json.record.password_hash }}",
+            "auth_version": "={{ $('Evaluate account command').first().json.record.auth_version }}",
+            "enabled": "={{ $('Evaluate account command').first().json.record.enabled }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "salt",
+              "displayName": "salt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "password_hash",
+              "displayName": "password_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "auth_version",
+              "displayName": "auth_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "enabled",
+              "displayName": "enabled",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2200000-0000-4000-8000-000000002031",
+      "name": "Confirm account write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4780,
+        580
+      ],
+      "parameters": {
+        "jsCode": "function accountService(crypto){\n const fields=['username','member_id','role','salt','password_hash','auth_version','enabled'];\n const policy={N:32768,r:8,p:3,maxmem:128*1024*1024};\n const fail=(status,error)=>({status,body:{ok:false,error},mutate:false});\n const ok=(record,initialPassword,op,id,expectedVersion)=>({status:200,body:{ok:true,data:{account:publicRow(record),...(initialPassword?{initialPassword}:{})}},record,mutate:true,op,id,expectedVersion});\n const publicRow=r=>({username:r.username,member_id:r.member_id,role:r.role,enabled:r.enabled,version:r.auth_version,updatedAt:r.updatedAt||null});\n const valid=r=>r&&typeof r.username==='string'&&/^[a-z0-9._-]{3,48}$/.test(r.username)&&typeof r.member_id==='string'&&r.member_id.length>0&&r.member_id.length<=80&&['admin','member'].includes(r.role)&&typeof r.enabled==='boolean'&&typeof r.auth_version==='string'&&r.auth_version.length>0&&/^[a-f0-9]{32}$/.test(r.salt||'')&&/^[a-f0-9]{64}$/.test(r.password_hash||'')&&Number.isSafeInteger(Number(r.id))&&Number(r.id)>0;\n const clean=r=>Object.fromEntries(fields.map(k=>[k,r[k]]));\n const validPassword=p=>typeof p==='string'&&p.length>=12&&Buffer.byteLength(p,'utf8')<=256;\n function hash(record,password){const salt=crypto.randomBytes(16);return {...record,salt:salt.toString('hex'),password_hash:crypto.scryptSync(password,salt,32,policy).toString('hex'),auth_version:crypto.randomUUID()}}\n function evaluate(rows,session,c,writeEnabled){\n  if(rows.some(r=>!valid(r))||new Set(rows.map(r=>r.username)).size!==rows.length||new Set(rows.map(r=>r.member_id)).size!==rows.length)return fail(503,'Référentiel des comptes incohérent');\n  const actor=rows.find(r=>r.username===session.username);\n  if(!actor||!actor.enabled||actor.auth_version!==session.auth_version)return fail(401,'Session expirée ou accès révoqué');\n  if(!writeEnabled)return fail(503,'Écritures désactivées');\n  if(c.action==='change_password'){\n   if(!validPassword(c.currentPassword)||!validPassword(c.newPassword)||c.currentPassword===c.newPassword)return fail(422,'Mot de passe invalide : 12 caractères minimum, différent du précédent');\n   const actual=crypto.scryptSync(c.currentPassword,Buffer.from(actor.salt,'hex'),32,policy);\n   if(!crypto.timingSafeEqual(actual,Buffer.from(actor.password_hash,'hex')))return fail(401,'Mot de passe actuel incorrect');\n   return ok(hash(clean(actor),c.newPassword),null,'update',Number(actor.id),actor.auth_version);\n  }\n  if(actor.role!=='admin')return fail(403,'Accès réservé aux administrateurs');\n  const username=typeof c.username==='string'?c.username.trim().toLowerCase():'';\n  if(!/^[a-z0-9._-]{3,48}$/.test(username))return fail(422,'Identifiant invalide');\n  const target=rows.find(r=>r.username===username);\n  if(c.action==='user_create'){\n   const member_id=typeof c.member_id==='string'?c.member_id.trim():'';\n   if(!member_id||member_id.length>80||!['admin','member'].includes(c.role))return fail(422,'Compte invalide');\n   if(target||rows.some(r=>r.member_id===member_id))return fail(409,'Identifiant déjà utilisé');\n   const password=crypto.randomBytes(18).toString('base64url');\n   return ok(hash({username,member_id,role:c.role,enabled:true},password),password,'insert',null,null);\n  }\n  if(!target)return fail(404,'Compte inconnu');\n  if(typeof c.expectedVersion!=='string'||c.expectedVersion!==target.auth_version)return fail(409,'Compte modifié : actualisez la liste');\n  let next={...clean(target),auth_version:crypto.randomUUID()},password=null;\n  if(c.action==='user_update'){\n   if(!['admin','member'].includes(c.role)||typeof c.enabled!=='boolean')return fail(422,'Rôle ou statut invalide');\n   if(target.role==='admin'&&target.enabled&&(!c.enabled||c.role!=='admin')&&rows.filter(r=>r.role==='admin'&&r.enabled).length===1)return fail(409,'Le dernier administrateur doit rester actif');\n   next={...next,role:c.role,enabled:c.enabled};\n  }else if(c.action==='user_reset_password'){\n   password=crypto.randomBytes(18).toString('base64url');next=hash(next,password);\n  }else if(c.action!=='user_revoke_sessions')return fail(400,'Action inconnue');\n  return ok(next,password,'update',Number(target.id),target.auth_version);\n }\n function verify(rows,result){\n  if(rows.length!==1||!fields.every(k=>rows[0][k]===result.record[k]))throw Error('Écriture de compte non confirmée');\n  return {status:result.status,body:result.body};\n }\n return {evaluate,verify,publicRow,valid}\n}\nconst svc=accountService(require('crypto'));return [{json:svc.verify($input.all().map(i=>i.json),$('Evaluate account command').first().json)}];"
+      },
+      "onError": "continueErrorOutput"
     }
   ],
   "connections": {
@@ -1457,7 +2171,7 @@
       "main": [
         [
           {
-            "node": "Read journal snapshot",
+            "node": "Account list?",
             "type": "main",
             "index": 0
           }
@@ -1515,7 +2229,7 @@
       "main": [
         [
           {
-            "node": "Read journal",
+            "node": "Read current actor",
             "type": "main",
             "index": 0
           }
@@ -1845,6 +2559,406 @@
         [
           {
             "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Account list?": {
+      "main": [
+        [
+          {
+            "node": "Admin read permitted?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Health requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health requested?": {
+      "main": [
+        [
+          {
+            "node": "Admin read permitted?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read journal snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Admin read permitted?": {
+      "main": [
+        [
+          {
+            "node": "Read accounts?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read accounts?": {
+      "main": [
+        [
+          {
+            "node": "Read accounts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read health control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Admin read denied": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read accounts": {
+      "main": [
+        [
+          {
+            "node": "Account list response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Account list response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read health control": {
+      "main": [
+        [
+          {
+            "node": "Read health sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read health sync": {
+      "main": [
+        [
+          {
+            "node": "Read health journal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read health journal": {
+      "main": [
+        [
+          {
+            "node": "Health response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health response": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Admin read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Admin read failed": {
+      "main": [
+        [
+          {
+            "node": "Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read current actor": {
+      "main": [
+        [
+          {
+            "node": "Recheck write actor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck write actor": {
+      "main": [
+        [
+          {
+            "node": "Write actor valid?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write actor valid?": {
+      "main": [
+        [
+          {
+            "node": "Account mutation requested?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Account mutation requested?": {
+      "main": [
+        [
+          {
+            "node": "Read accounts for update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read accounts for update": {
+      "main": [
+        [
+          {
+            "node": "Evaluate account command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate account command": {
+      "main": [
+        [
+          {
+            "node": "Persist account?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Before append failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist account?": {
+      "main": [
+        [
+          {
+            "node": "Create account?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create account?": {
+      "main": [
+        [
+          {
+            "node": "Insert account",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert account": {
+      "main": [
+        [
+          {
+            "node": "Confirm account write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update account": {
+      "main": [
+        [
+          {
+            "node": "Confirm account write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm account write": {
+      "main": [
+        [
+          {
+            "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write uncertain",
             "type": "main",
             "index": 0
           }

@@ -4,6 +4,8 @@ import {useQuasar} from 'quasar'
 import KitAvailability from './KitAvailability.vue'
 import DashboardView from './views/DashboardView.vue'
 import HistoryView from './views/HistoryView.vue'
+import AdminView from './views/AdminView.vue'
+import ProfileView from './views/ProfileView.vue'
 import {request,configured,ApiError,login,revoke,exportWorkbook} from './api'
 import type {Article,Snapshot,Command,Loan,Kit} from './types'
 const $q=useQuasar(), key=ref(''), username=ref(''),password=ref(''),snapshot=ref<Snapshot|null>(null), busy=ref(false), error=ref(''), page=ref('stock'), search=ref(''), category=ref('Toutes'), dlg=ref(false), pending=ref<Command|null>(null), recoveryId=ref(''), expiresAt=ref(''), showArchived=ref(false)
@@ -77,7 +79,7 @@ const nonnegative=(v:unknown)=>v!==''&&v!==null&&Number.isFinite(Number(v))&&Num
 </script>
 <template>
 <q-layout view="hHh lpR fFf">
- <q-header elevated><q-toolbar><q-toolbar-title>Useful Material</q-toolbar-title><q-btn v-if="snapshot" flat no-caps label="Déconnexion" :disable="busy" @click="logout"/></q-toolbar></q-header>
+ <q-header elevated><q-toolbar><q-toolbar-title>Useful Material</q-toolbar-title><q-btn v-if="snapshot" flat no-caps icon="person" aria-label="Mon compte" @click="page='profile'"/><q-btn v-if="snapshot" flat no-caps label="Déconnexion" :disable="busy" @click="logout"/></q-toolbar></q-header>
  <q-page-container><q-page class="content">
   <q-card v-if="!snapshot" class="login" flat bordered><q-card-section><h1 class="heading">Espace matériel</h1><p class="muted">Accès réservé aux personnes autorisées.</p><q-banner v-if="!configured" class="bg-orange-1 q-mb-md">L’API n’est pas encore configurée.</q-banner><q-banner v-if="error" class="bg-red-1 q-mb-md" role="alert">{{error}}</q-banner><q-form @submit="connect"><q-input v-model="username" label="Identifiant" outlined autocomplete="username" :rules="[required]" :disable="busy"/><q-input v-model="password" type="password" label="Mot de passe" outlined autocomplete="current-password" :rules="[required]" :disable="busy"/><q-btn type="submit" color="primary" label="Se connecter" no-caps class="full-width" :loading="busy" :disable="!configured"/></q-form><p class="muted q-mt-md">Connexion valide jusqu’à 7 jours tant que la page reste ouverte. Pour protéger vos données, aucune session n’est mémorisée sur GitHub Pages.</p></q-card-section></q-card>
   <template v-else>
@@ -95,7 +97,7 @@ const nonnegative=(v:unknown)=>v!==''&&v!==null&&Number.isFinite(Number(v))&&Num
     </div>
     <p v-if="!snapshot.kits.length" class="muted">Aucun kit défini.{{isAdmin?' Créez un kit à partir des références de votre inventaire.':''}}</p>
    </template>
-   <template v-else-if="page==='history'"><HistoryView v-if="snapshot.apiVersion===2" :token="key" :snapshot="snapshot" @error="handle"/><p v-else>Historique V2 indisponible : mettre à jour le backend.</p></template><template v-else-if="page==='admin'&&isAdmin"><h1 class="heading">Administration</h1><q-card flat bordered><q-card-section><h2 class="section-title">Export Excel</h2><p>Le téléchargement est indépendant de kDrive.</p><q-btn color="primary" no-caps label="Télécharger Excel" :disable="busy||snapshot.apiVersion!==2" @click="download"/></q-card-section></q-card></template>
+   <template v-else-if="page==='history'"><HistoryView v-if="snapshot.apiVersion===2" :token="key" :snapshot="snapshot" @error="handle"/><p v-else>Historique V2 indisponible : mettre à jour le backend.</p></template><template v-else-if="page==='admin'&&isAdmin"><AdminView v-if="snapshot.apiVersion===2" :token="key" :ready="readyToWrite" @error="handle" @download="download"/></template><template v-else-if="page==='profile'"><ProfileView v-if="snapshot.apiVersion===2" :token="key" :ready="readyToWrite" @changed="clearSession();error='Mot de passe modifié. Reconnectez-vous.'"/></template>
   </template>
  </q-page></q-page-container>
  <q-footer v-if="snapshot" bordered class="bg-white text-primary"><q-tabs v-model="page" class="nav" align="justify" active-color="primary" indicator-color="primary" no-caps><q-tab name="dashboard" label="Accueil"/><q-tab name="stock" label="Stock"/><q-tab name="loans" label="Prêts"/><q-tab name="kits" label="Kits"/><q-tab name="history" label="Historique"/><q-tab v-if="isAdmin" name="admin" label="Admin"/></q-tabs></q-footer>
