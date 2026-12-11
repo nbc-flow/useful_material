@@ -69,13 +69,13 @@ test('requête canonique : seules les données métier sont conservées',async()
 });
 test('résolution d’une écriture incertaine : annulation et refus de commit tardif',async()=>{
  const w=load(names[0]),get=name=>w.nodes.find(n=>n.name===name).parameters.jsCode;
- const evaluate=new AsyncFunction('$input','$',get('Evaluate command').replace('const WRITE_ENABLED=false','const WRITE_ENABLED=true'));
+ const evaluate=new AsyncFunction('$input','$',get('Evaluate command'));
  const confirm=new AsyncFunction('$input','$',get('Confirm persisted'));
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),requestId=id(20),member={id:'test',role:'member'};
  const row=(n,command)=>({id:n,payload:JSON.stringify({id:id(n+100),actor:'test',role:'admin',at:'2026-01-01T00:00:00Z',command})});
  const rows=[row(1,{action:'location_save',location:{id:id(2),name:'A'}}),row(2,{action:'article_save',article:{id:id(1),name:'Test',category:'Test',kind:'equipment',unit:'unité',threshold:0,archived:false}})];
  const command={action:'in',requestId,articleId:id(1),locationId:id(2),quantity:4};
- const run=async(fn,cmd,rs,who=member)=>(await fn({all:()=>rs.map(json=>({json}))},name=>({first:()=>({json:name==='Authorize'?{member:who}:{command:cmd}})})))[0].json;
+ const run=async(fn,cmd,rs,who=member)=>(await fn({all:()=>rs.map(json=>({json}))},name=>({first:()=>({json:name==='Authorize'?{member:who}:name==='Validate app settings'?{writeEnabled:true,syncEnabled:false}:{command:cmd}})})))[0].json;
  const cancel={action:'resolve_pending',requestId};const p=await run(evaluate,cancel,rows);assert.equal(p.insert,true);
  const cancelled=[...rows,{id:3,payload:p.payload}];const c=await run(confirm,cancel,cancelled);assert.equal(c.body.data.resolution,'cancelled');assert.equal(c.body.data.articles[0].stock,0);
  assert.equal((await run(evaluate,command,cancelled)).status,409);

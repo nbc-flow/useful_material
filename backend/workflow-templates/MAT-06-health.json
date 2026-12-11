@@ -42,7 +42,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "return [{json:{checkSync:false,maxWriteAgeMs:60000,maxSyncAgeMs:180000,maxLagMs:900000}}];"
+        "jsCode": "/* @SETTINGS@ */\nconst cfg=readSettings($input.all().map(i=>i.json));return [{json:{checkSync:cfg.syncEnabled,maxWriteAgeMs:cfg.maxWriteAgeMs,maxSyncAgeMs:cfg.maxSyncAgeMs,maxLagMs:cfg.maxLagMs}}];"
       }
     },
     {
@@ -135,6 +135,37 @@
       "parameters": {
         "jsCode": "if(!$json.ok)throw Error('Useful Material : '+$json.issues.join(', '));return $input.all();"
       }
+    },
+    {
+      "id": "a2300000-0000-4000-8000-000000003003",
+      "name": "Read app settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SETTINGS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "app"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
     }
   ],
   "connections": {
@@ -142,7 +173,7 @@
       "main": [
         [
           {
-            "node": "Health settings",
+            "node": "Read app settings",
             "type": "main",
             "index": 0
           }
@@ -153,7 +184,7 @@
       "main": [
         [
           {
-            "node": "Health settings",
+            "node": "Read app settings",
             "type": "main",
             "index": 0
           }
@@ -209,6 +240,17 @@
         [
           {
             "node": "Report health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read app settings": {
+      "main": [
+        [
+          {
+            "node": "Health settings",
             "type": "main",
             "index": 0
           }

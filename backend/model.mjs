@@ -21,7 +21,7 @@ function model(){
    if(a.kind!=='consumable'&&a.kind!=='equipment')fail('Type invalide');
    if(typeof a.archived!=='boolean')fail('Statut invalide');
    if(old&&(old.kind!==a.kind||old.unit!==a.unit)&&(old.stock>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)))fail('Changement de type ou unité impossible avec un stock ou prêt actif');
-   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');
+   if(a.archived&&((old?.stock||0)>0||[...s.loans.values()].some(l=>l.articleId===id&&l.remaining>0)||[...s.kits.values()].some(k=>!k.archived&&k.components.some(x=>x.articleId===id))))fail('Référence encore utilisée');
    const next={id,name:str(a.name,120,true),category:str(a.category,80,true),variant:str(a.variant||'',120),unit:str(a.unit,30,true),kind:a.kind,owner:str(a.owner||'',80),threshold:num(a.threshold,true),stock:old?.stock||0,stocks:old?.stocks||{},archived:a.archived};
    checkQuantity(next,next.threshold);
    const fields=['name','category','variant','unit','owner','kind'];
@@ -62,6 +62,19 @@ function model(){
  }
 
  // Preserve V1 replay. Never guess the provenance of outstanding historical loans.
+
+ const initialOptions=()=>new Map([
+ ...['Tracts','Affiches','Autocollants','Collage','Logistique','Sonorisation','Signalétique','Électricité','Autres'].map(name=>['category:'+name,{kind:'category',name,active:true,integer:false,revision:'default'}]),
+ ...['unité','exemplaire','pièce','paquet','boîte','rouleau','litre','kilogramme','mètre'].map(name=>['unit:'+name,{kind:'unit',name,active:true,integer:!['litre','kilogramme','mètre'].includes(name),revision:'default'}])
+ ]);
+ const option=(s,kind,name)=>s.options.get(kind+':'+name);
+ const v2Quantity=(s,a,q)=>{checkQuantity(a,q);if(option(s,'unit',a.unit)?.integer&&!Number.isInteger(q))fail('Quantité entière requise pour cette unité')};
+ function trackLegacyOptions(s,e){
+  if(e.command.action!=='article_save')return;
+  const a=s.articles.get(uuid(e.command.article.id));if(!a)return;
+  for(const kind of ['category','unit']){const name=a[kind];if(!option(s,kind,name))s.options.set(kind+':'+name,{kind,name,active:true,integer:kind==='unit'&&integerUnit({...a,kind:'consumable'}),revision:e.id})}
+ }
+
  const copy=v=>JSON.parse(JSON.stringify(v));
  const cloneMap=m=>new Map([...m].map(([k,v])=>[k,copy(v)]));
  const incoming=(s,id)=>[...s.loans.values()].filter(l=>l.articleId===id&&l.direction==='in'&&l.remaining>0);
@@ -77,13 +90,28 @@ function model(){
   if(e.command.action==='return'){const l=s.loans.get(uuid(e.command.loanId));if(l){l.returns=[...(l.returns||[]),{at:e.at,quantity:e.command.quantity,locationId:e.command.locationId,condition:e.command.condition||null,note:e.command.note||''}];l.revision=e.id;if(!l.remaining)l.closedAt=e.at}}
  }
  function apply(s,e){
-  if(e.v===undefined||e.v===1){const h=legacyApply(s,e);annotate(s,e,h);return h}
+  if(e.v===undefined||e.v===1){const h=legacyApply(s,e);annotate(s,e,h);trackLegacyOptions(s,e);return h}
   if(e.v!==2)fail('Version événement inconnue');
   const c=e.command,action=c.action;
   // Validate on disposable copies: rejected V2 events cannot partially mutate state.
-  const t={...s,articles:cloneMap(s.articles),loans:cloneMap(s.loans),kits:cloneMap(s.kits),locations:cloneMap(s.locations)};
+  const t={...s,articles:cloneMap(s.articles),loans:cloneMap(s.loans),kits:cloneMap(s.kits),locations:cloneMap(s.locations),options:cloneMap(s.options)};
   let h;
-  if(action==='reconcile_borrowed'){
+  if(action==='sync_request'){
+   if(e.role!=='admin')fail('Accès réservé aux administrateurs');h={note:'Synchronisation demandée',delta:0};
+  }else if(action==='catalog_option'){
+   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const o=c.option||{},kind=o.kind;
+   if(!['category','unit'].includes(kind)||typeof o.active!=='boolean'||typeof o.integer!=='boolean')fail('Référentiel invalide');
+   const name=str(o.name,kind==='unit'?30:80,true),keyName=kind+':'+name,old=t.options.get(keyName);
+   if(old)checkRevision(c.expectedRevision,old.revision);
+   if(!old&&[...t.options.values()].some(x=>x.kind===kind&&key(x.name)===key(name)))fail('Valeur identique déjà existante');
+   const used=[...t.articles.values()].some(a=>!a.archived&&a[kind]===name);
+   if(used&&(!o.active||kind==='unit'&&old&&old.integer!==o.integer))fail('Valeur encore utilisée par une référence active');
+   t.options.set(keyName,{kind,name,active:o.active,integer:kind==='unit'&&o.integer,revision:e.id});h={note:name};
+  }else if(action==='kit_archive'){
+   if(e.role!=='admin')fail('Accès réservé aux administrateurs');const k=t.kits.get(uuid(c.kitId));if(!k||typeof c.archived!=='boolean')fail('Kit inconnu');
+   checkRevision(c.expectedRevision,k.revision);if(!c.archived&&k.components.some(x=>!t.articles.has(x.articleId)||t.articles.get(x.articleId).archived))fail('Composant archivé');
+   k.archived=c.archived;k.revision=e.id;h={note:k.name};
+  }else if(action==='reconcile_borrowed'){
    if(e.role!=='admin')fail('Accès réservé aux administrateurs');
    const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');
    checkRevision(c.expectedRevision,a.revision);
@@ -94,16 +122,19 @@ function model(){
    if(sum!==loan.remaining)fail('Répartition différente de la quantité à restituer');
    loan.borrowedStocks=allocations;loan.revision=e.id;h={articleId:a.id,note:'Rapprochement de provenance',quantity:sum,delta:0};
   }else if(action==='article_save'){
-   const a=t.articles.get(uuid(c.article?.id));if(a){checkRevision(c.expectedRevision,a.revision);if((a.kind!==c.article.kind||a.unit!==c.article.unit)&&[...t.kits.values()].some(k=>k.components.some(x=>x.articleId===a.id)))fail('Référence utilisée dans un kit')}
-   h=legacyApply(t,e);
+   const a=t.articles.get(uuid(c.article?.id));if(a){checkRevision(c.expectedRevision,a.revision);if((a.kind!==c.article.kind||a.unit!==c.article.unit)&&[...t.kits.values()].some(k=>!k.archived&&k.components.some(x=>x.articleId===a.id)))fail('Référence utilisée dans un kit')}
+   const category=option(t,'category',str(c.article.category,80,true)),unit=option(t,'unit',str(c.article.unit,30,true));
+   if(!category?.active||!unit?.active)fail('Catégorie ou unité inactive : sélectionner une valeur du référentiel');
+   h=legacyApply(t,e);const next=t.articles.get(uuid(c.article.id));v2Quantity(t,next,next.threshold);
+   if(c.initialStock!==undefined){const q=num(c.initialStock,true);if(a&&q>0)fail('Stock initial réservé aux nouvelles références');v2Quantity(t,next,q);if(q>0){const loc=uuid(c.initialLocationId);if(!t.locations.has(loc))fail('Emplacement initial inconnu');const result=legacyApply(t,{...e,command:{action:'in',articleId:next.id,locationId:loc,quantity:q,note:'Stock initial'}});Object.assign(h,result,{note:'Référence créée avec stock initial',before:0,after:q})}}
   }else if(action==='location_save'||action==='kit_save'){
    const obj=action==='location_save'?t.locations.get(uuid(c.location?.id)):t.kits.get(uuid(c.kit?.id));if(obj)checkRevision(c.expectedRevision,obj.revision);
-   h=legacyApply(t,e);
+   h=legacyApply(t,e);if(action==='kit_save'){const k=t.kits.get(uuid(c.kit.id));k.archived=obj?.archived||false;for(const x of k.components)v2Quantity(t,t.articles.get(x.articleId),x.quantity)}
   }else{
    const a=t.articles.get(uuid(c.articleId));if(!a)fail('Référence inconnue');
    if(unresolved(t,a.id))fail('Emprunt historique à rapprocher avant tout mouvement');
    const q=num(c.quantity,action==='adjust'),loc=uuid(c.locationId),current=a.stocks[loc]||0,own=ownAt(t,a,loc),borrowed=borrowedAt(t,a.id,loc);
-   if(own<0)fail('Stock emprunté incohérent');
+   v2Quantity(t,a,q);if(own<0)fail('Stock emprunté incohérent');
    if(action==='adjust'){checkRevision(c.expectedRevision,a.revision);if(q<borrowed)fail('Correction inférieure au matériel à restituer')}
    if(['out','loan_out'].includes(action)&&q>own)fail('Stock propre insuffisant : matériel emprunté protégé');
    let movedLoan=null;
@@ -121,27 +152,27 @@ function model(){
    h.before=current;h.after=t.articles.get(a.id).stocks[loc]||0;
   }
   annotate(t,e,h);
-  for(const name of ['articles','loans','kits','locations'])s[name]=t[name];
+  for(const name of ['articles','loans','kits','locations','options'])s[name]=t[name];
   return h;
  }
 
  function replay(rows){
-  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map()};
+  const s={articles:new Map(),loans:new Map(),kits:new Map(),locations:new Map(),history:[],seen:new Map(),options:initialOptions()};
   if(rows.some(r=>r&&r.id!==undefined&&typeof r.payload!=='string'))fail('Journal corrompu : contenu absent');
   const ordered=rows.filter(r=>r.payload!==undefined&&r.payload!==null).sort((a,b)=>Number(a.id)-Number(b.id));
-  const rowIds=new Map();
+  const rowIds=new Map();let seenV2=false;
   for(const row of ordered){
    const rowId=Number(row.id);if(!Number.isSafeInteger(rowId)||rowId<1)fail('Journal corrompu : identifiant de ligne invalide');if(rowIds.has(rowId)){if(rowIds.get(rowId)!==row.payload)fail('Journal corrompu : ligne contradictoire');continue}rowIds.set(rowId,row.payload);
    let e;try{e=JSON.parse(row.payload)}catch{fail('Journal corrompu : JSON invalide')}
    if(!e||!e.command||typeof e.command.action!=='string'||typeof e.actor!=='string'||!e.actor||!['admin','member'].includes(e.role)||!Number.isFinite(Date.parse(e.at)))fail('Journal corrompu : événement incomplet');
-   if(e.v!==undefined&&e.v!==1&&e.v!==2)fail('Version événement inconnue');e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||prior.event.v!==e.v||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}
+   if(e.v!==undefined&&e.v!==1&&e.v!==2)fail('Version événement inconnue');if(seenV2&&e.v!==2)fail('Événement V1 après migration V2 : ancien workflow encore actif');if(e.v===2)seenV2=true;e.id=uuid(e.id);const prior=s.seen.get(e.id);if(prior){if(prior.event.actor!==e.actor||prior.event.v!==e.v||JSON.stringify(prior.event.command)!==JSON.stringify(e.command))fail('Journal corrompu : demande contradictoire');continue;}
    const h={id:e.id,revision:rowId,action:e.command.action,actor:e.actor,at:e.at,accepted:false};
    if(e.command.action==='cancel_pending'){h.error='Demande annulée après réponse incertaine';h.cancelled=true}else{try{Object.assign(h,apply(s,e));h.accepted=true}catch(err){h.error=err.message}}
    s.history.push(h);s.seen.set(e.id,{event:e,result:h})
   }return s;
  }
  function snapshot(s,member,writeEnabled){
-  return {locations:[...s.locations.values()],articles:[...s.articles.values()].map(a=>{const needsReconciliation=unresolved(s,a.id);const borrowedStocks=Object.fromEntries([...s.locations.keys()].map(loc=>[loc,borrowedAt(s,a.id,loc)]));const ownStocks=needsReconciliation?null:Object.fromEntries([...s.locations.keys()].map(loc=>[loc,ownAt(s,a,loc)]));return {...a,needsReconciliation,borrowedStocks,ownStocks}}),loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),apiVersion:2,member,writeEnabled};
+  return {locations:[...s.locations.values()],articles:[...s.articles.values()].map(a=>{const needsReconciliation=unresolved(s,a.id);const borrowedStocks=Object.fromEntries([...s.locations.keys()].map(loc=>[loc,borrowedAt(s,a.id,loc)]));const ownStocks=needsReconciliation?null:Object.fromEntries([...s.locations.keys()].map(loc=>[loc,ownAt(s,a,loc)]));return {...a,needsReconciliation,borrowedStocks,ownStocks}}),loans:[...s.loans.values()],kits:[...s.kits.values()].map(k=>({...k,available:Math.min(...k.components.map(c=>{const a=s.articles.get(c.articleId);return a&&!a.archived&&!unresolved(s,a.id)?Math.floor((a.stock+1e-9)/c.quantity):0}))})),history:s.history.slice(-200).reverse(),catalog:[...s.options.values()],apiVersion:2,member,writeEnabled};
  }
  return {apply,replay,snapshot,uuid};
 }

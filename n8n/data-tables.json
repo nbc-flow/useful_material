@@ -108,5 +108,42 @@
         "type": "number"
       }
     ]
+  },
+  {
+    "name": "mat_settings",
+    "columns": [
+      {
+        "name": "scope",
+        "type": "string"
+      },
+      {
+        "name": "write_enabled",
+        "type": "boolean"
+      },
+      {
+        "name": "sync_enabled",
+        "type": "boolean"
+      },
+      {
+        "name": "drive_id",
+        "type": "string"
+      },
+      {
+        "name": "directory_id",
+        "type": "string"
+      },
+      {
+        "name": "max_write_age_ms",
+        "type": "number"
+      },
+      {
+        "name": "max_sync_age_ms",
+        "type": "number"
+      },
+      {
+        "name": "max_lag_ms",
+        "type": "number"
+      }
+    ]
   }
 ]

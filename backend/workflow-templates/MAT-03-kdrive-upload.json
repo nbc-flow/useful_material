@@ -771,7 +771,7 @@
         -300
       ],
       "parameters": {
-        "jsCode": "const ENABLE_UPLOAD=false; // Enable only after configuring the private test destination.\nconst DRIVE_ID='REPLACE_DRIVE_ID', DIRECTORY_ID='REPLACE_DIRECTORY_ID';\nreturn [{json:{enabled:ENABLE_UPLOAD,driveId:DRIVE_ID,directoryId:DIRECTORY_ID,valid:/^\\d+$/.test(DRIVE_ID)&&/^\\d+$/.test(DIRECTORY_ID)}}];"
+        "jsCode": "/* @SETTINGS@ */\nconst cfg=readSettings($input.all().map(i=>i.json));return [{json:{enabled:cfg.syncEnabled,driveId:cfg.driveId,directoryId:cfg.directoryId,valid:true}}];"
       }
     },
     {
@@ -847,6 +847,37 @@
         "jsCode": "const rows=$input.all().map(i=>i.json),state=$('Needs sync').first().json,revision=$('Export snapshot').first().json.revision;const ok=rows.length===1&&Number(rows[0].id)===state.syncId&&rows[0].scope==='inventory'&&rows[0].revision===revision;return [{json:{ok,result:ok?'ok':'marker-failed'}}];"
       },
       "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a2300000-0000-4000-8000-000000003002",
+      "name": "Read app settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_SETTINGS_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "app"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
     }
   ],
   "connections": {
@@ -854,7 +885,7 @@
       "main": [
         [
           {
-            "node": "Sync settings",
+            "node": "Read app settings",
             "type": "main",
             "index": 0
           }
@@ -1216,7 +1247,7 @@
       "main": [
         [
           {
-            "node": "Sync settings",
+            "node": "Read app settings",
             "type": "main",
             "index": 0
           }
@@ -1275,6 +1306,17 @@
         [
           {
             "node": "Release write lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read app settings": {
+      "main": [
+        [
+          {
+            "node": "Sync settings",
             "type": "main",
             "index": 0
           }
